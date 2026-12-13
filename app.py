@@ -63,6 +63,14 @@ def db():
     CREATE TABLE IF NOT EXISTS votes(suggestion_id INTEGER NOT NULL,visitor TEXT NOT NULL,PRIMARY KEY(suggestion_id,visitor));
     CREATE TABLE IF NOT EXISTS visits(day TEXT PRIMARY KEY,count INTEGER NOT NULL DEFAULT 0);
     CREATE TABLE IF NOT EXISTS shortlinks(code TEXT PRIMARY KEY,target TEXT NOT NULL,created_at TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS blog_posts(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        title TEXT NOT NULL, category TEXT NOT NULL, excerpt TEXT NOT NULL,
+        content TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('draft','published')),
+        created_at TEXT NOT NULL, updated_at TEXT NOT NULL, published_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_blog_posts_status_published
+        ON blog_posts(status, published_at DESC, id DESC);
     CREATE TABLE IF NOT EXISTS ai_conversations(
         id TEXT PRIMARY KEY, owner TEXT NOT NULL, title TEXT NOT NULL,
         model TEXT NOT NULL, messages_json TEXT NOT NULL, updated_at TEXT NOT NULL
@@ -73,6 +81,24 @@ def db():
     return c
 
 def stamp(): return datetime.now(timezone.utc).isoformat()
+
+def ensure_blog_seed():
+    now = stamp()
+    with db() as c:
+        exists = c.execute("SELECT 1 FROM blog_posts LIMIT 1").fetchone()
+        if not exists:
+            c.execute(
+                "INSERT INTO blog_posts(title,category,excerpt,content,status,created_at,updated_at,published_at) "
+                "VALUES(?,?,?,?,?,?,?,NULL)",
+                ("به محمد استودیو خوش آمدید", "معرفی محمد استودیو",
+                 "در این مطلب با هدف و بخش‌های مختلف محمد استودیو آشنا می‌شوید.",
+                 "محمد استودیو فضایی برای معرفی پروژه‌ها، ابزارها و تجربه‌های آموزشی است.\n\n"
+                 "در بخش وبلاگ و مطالب، آموزش‌ها و نوشته‌های مرتبط با فناوری، برنامه‌نویسی و ابزارهای کاربردی منتشر خواهند شد.\n\n"
+                 "این مطلب نمونه برای شروع وبلاگ آماده شده و تا زمان انتشار توسط مدیر، برای بازدیدکنندگان نمایش داده نمی‌شود.",
+                 "draft", now, now)
+            )
+
+ensure_blog_seed()
 def visitor():
     # The shared Runflare parent-domain cookie keeps the same visitor identity
     # when the temporary app subdomain is regenerated.
@@ -92,6 +118,42 @@ def track():
 def home(): return app.send_static_file("index.html")
 @app.get("/api/site")
 def site(): return jsonify(load_data())
+
+@app.get("/api/blog")
+def blog_list():
+    with db() as c:
+        rows = c.execute(
+            "SELECT id,title,category,excerpt,published_at FROM blog_posts "
+            "WHERE status='published' ORDER BY published_at DESC,id DESC"
+        ).fetchall()
+    return jsonify(posts=[dict(row) for row in rows])
+
+@app.get("/blog/<int:post_id>")
+def blog_article(post_id):
+    with db() as c:
+        row = c.execute(
+            "SELECT id,title,category,excerpt,content,published_at FROM blog_posts "
+            "WHERE id=? AND status='published'", (post_id,)
+        ).fetchone()
+    if not row:
+        abort(404)
+    article = dict(row)
+    page = """<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{ article.title }} | محمد استودیو</title>
+<style>
+body{margin:0;background:#061020;color:#eef3ff;font-family:Tahoma,Arial;line-height:2}
+main{max-width:850px;margin:35px auto;padding:24px}
+article{background:#0a1b33;border:1px solid #24466c;border-radius:18px;padding:clamp(20px,5vw,42px)}
+a{color:#45d9ff;text-decoration:none}.tag{color:#45d9ff;font-size:13px}
+h1{line-height:1.6}.excerpt{color:#aebdd6;font-size:17px}
+.content{white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px}
+</style><main><p><a href="/#blog">← بازگشت به وبلاگ</a></p><article>
+<div class="tag">{{ article.category }}</div><h1>{{ article.title }}</h1>
+<p class="excerpt">{{ article.excerpt }}</p><hr>
+<div class="content">{{ article.content }}</div>
+</article></main></html>"""
+    return render_template_string(page, article=article)
 
 @app.get("/api/ai/conversations")
 def ai_list_conversations():
