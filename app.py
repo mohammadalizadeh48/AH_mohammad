@@ -605,7 +605,60 @@ def request_entity_too_large(_error):
     return jsonify(error="حجم فایل بیشتر از حد مجاز ۲۵ مگابایت است."), 413
 
 LOGIN='''<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ورود مدیر</title><style>body{background:#071225;color:white;font-family:Tahoma;display:grid;place-items:center;min-height:100vh}.box{padding:28px;background:#0a1b33;border:1px solid #164a79;border-radius:18px;width:min(400px,85vw)}input,button{box-sizing:border-box;width:100%;padding:13px;margin-top:12px;border-radius:9px}input{background:#061020;color:white;border:1px solid #24527c}button{background:#00d8ef;font-weight:bold}</style><div class="box"><h1>ورود مدیر</h1>{% if error %}<p>{{error}}</p>{% endif %}<form method="post"><input name="password" type="password" placeholder="رمز مدیر" required><button>ورود</button></form></div></html>'''
-PANEL='''<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>مدیریت محمد استودیو</title><style>body{background:#061020;color:white;font-family:Tahoma}.wrap{max-width:900px;margin:30px auto;padding:18px}.card{background:#0a1b33;border:1px solid #17436c;border-radius:15px;padding:20px;margin:15px 0}input,textarea{width:100%;box-sizing:border-box;background:#061020;color:white;border:1px solid #25547c;border-radius:8px;padding:11px;margin:8px 0}button,a{display:inline-block;background:#00d8ef;color:#031225;padding:10px 18px;border-radius:8px;text-decoration:none;border:0;margin:8px 0}</style><div class="wrap"><h1>پنل مدیریت محمد استودیو</h1><a href="/">مشاهده سایت</a><a href="/admin/logout">خروج</a>{% if saved %}<p>ذخیره شد.</p>{% endif %}<form method="post"><div class="card"><h2>ارتباط</h2><input name="contact" value="{{data.contact}}"></div>{% for p in data.projects %}<div class="card"><h2>ربات {{loop.index}}</h2><input name="title_{{loop.index0}}" value="{{p.title}}"><textarea name="description_{{loop.index0}}">{{p.description}}</textarea><input name="url_{{loop.index0}}" value="{{p.url}}"><label><input type="checkbox" name="delete_{{loop.index0}}" value="1" style="width:auto"> حذف</label></div>{% endfor %}<div class="card"><h2>ربات جدید</h2><input name="new_title" placeholder="نام"><textarea name="new_description" placeholder="توضیحات"></textarea><input name="new_url" placeholder="https://t.me/..."></div>{% for p in data.get("portfolio",[]) %}<div class="card"><h2>پروژه سایت {{loop.index}}</h2><input name="portfolio_title_{{loop.index0}}" value="{{p.title}}" placeholder="عنوان پروژه"><textarea name="portfolio_description_{{loop.index0}}" placeholder="توضیحات">{{p.description}}</textarea><input name="portfolio_category_{{loop.index0}}" value="{{p.category}}" placeholder="دسته‌بندی؛ مثلاً پروژه وب"><input name="portfolio_url_{{loop.index0}}" value="{{p.url}}" placeholder="لینک پروژه (اختیاری)"><input name="portfolio_image_{{loop.index0}}" value="{{p.image}}" placeholder="آدرس تصویر (اختیاری)"><label><input type="checkbox" name="portfolio_delete_{{loop.index0}}" value="1" style="width:auto"> حذف پروژه</label></div>{% endfor %}<div class="card"><h2>افزودن پروژه جدید</h2><input name="portfolio_new_title" placeholder="عنوان پروژه"><textarea name="portfolio_new_description" placeholder="توضیحات پروژه"></textarea><input name="portfolio_new_category" placeholder="دسته‌بندی"><input name="portfolio_new_url" placeholder="لینک پروژه (اختیاری)"><input name="portfolio_new_image" placeholder="آدرس تصویر (اختیاری)"></div><button>ذخیره تغییرات</button></form></div>'''
+PANEL='''<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>مدیریت محمد استودیو</title><style>body{background:#061020;color:white;font-family:Tahoma}.wrap{max-width:900px;margin:30px auto;padding:18px}.card{background:#0a1b33;border:1px solid #17436c;border-radius:15px;padding:20px;margin:15px 0}input,textarea{width:100%;box-sizing:border-box;background:#061020;color:white;border:1px solid #25547c;border-radius:8px;padding:11px;margin:8px 0}button,a{display:inline-block;background:#00d8ef;color:#031225;padding:10px 18px;border-radius:8px;text-decoration:none;border:0;margin:8px 0}</style><div class="wrap"><h1>پنل مدیریت محمد استودیو</h1><a href="/">مشاهده سایت</a><a href="/admin/blog">مدیریت وبلاگ و مطالب</a><a href="/admin/logout">خروج</a>{% if saved %}<p>ذخیره شد.</p>{% endif %}<form method="post"><div class="card"><h2>ارتباط</h2><input name="contact" value="{{data.contact}}"></div>{% for p in data.projects %}<div class="card"><h2>ربات {{loop.index}}</h2><input name="title_{{loop.index0}}" value="{{p.title}}"><textarea name="description_{{loop.index0}}">{{p.description}}</textarea><input name="url_{{loop.index0}}" value="{{p.url}}"><label><input type="checkbox" name="delete_{{loop.index0}}" value="1" style="width:auto"> حذف</label></div>{% endfor %}<div class="card"><h2>ربات جدید</h2><input name="new_title" placeholder="نام"><textarea name="new_description" placeholder="توضیحات"></textarea><input name="new_url" placeholder="https://t.me/..."></div>{% for p in data.get("portfolio",[]) %}<div class="card"><h2>پروژه سایت {{loop.index}}</h2><input name="portfolio_title_{{loop.index0}}" value="{{p.title}}" placeholder="عنوان پروژه"><textarea name="portfolio_description_{{loop.index0}}" placeholder="توضیحات">{{p.description}}</textarea><input name="portfolio_category_{{loop.index0}}" value="{{p.category}}" placeholder="دسته‌بندی؛ مثلاً پروژه وب"><input name="portfolio_url_{{loop.index0}}" value="{{p.url}}" placeholder="لینک پروژه (اختیاری)"><input name="portfolio_image_{{loop.index0}}" value="{{p.image}}" placeholder="آدرس تصویر (اختیاری)"><label><input type="checkbox" name="portfolio_delete_{{loop.index0}}" value="1" style="width:auto"> حذف پروژه</label></div>{% endfor %}<div class="card"><h2>افزودن پروژه جدید</h2><input name="portfolio_new_title" placeholder="عنوان پروژه"><textarea name="portfolio_new_description" placeholder="توضیحات پروژه"></textarea><input name="portfolio_new_category" placeholder="دسته‌بندی"><input name="portfolio_new_url" placeholder="لینک پروژه (اختیاری)"><input name="portfolio_new_image" placeholder="آدرس تصویر (اختیاری)"></div><button>ذخیره تغییرات</button></form></div>'''
+
+
+BLOG_ADMIN = """<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>مدیریت وبلاگ | محمد استودیو</title><style>body{background:#071225;color:#eef3ff;font-family:Tahoma;line-height:1.9}.wrap{max-width:1050px;margin:25px auto;padding:16px}.card{background:#0d1b35;border:1px solid #28436b;border-radius:15px;padding:18px;margin:14px 0}input,textarea,select{width:100%;box-sizing:border-box;background:#061020;color:white;border:1px solid #355477;border-radius:8px;padding:11px;margin:6px 0 12px}textarea{min-height:120px}button,.btn{display:inline-block;background:#45d9ff;color:#061225;padding:10px 17px;border-radius:8px;border:0;text-decoration:none;cursor:pointer;margin:5px}.muted{color:#9eaccb;font-size:12px}.draft{color:#ffd27b}.published{color:#6ef0b1}.row{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}</style><main class="wrap"><h1>مدیریت وبلاگ و مطالب</h1><p class="muted">مطالب پیش‌نویس فقط در پنل مدیریت دیده می‌شوند؛ برای نمایش عمومی، وضعیت را روی «منتشرشده» بگذار.</p><a class="btn" href="/admin">بازگشت به پنل مدیریت</a><a class="btn" href="/#blog">مشاهده وبلاگ</a><section class="card"><h2>{{ "ویرایش مطلب" if post else "نوشتن مطلب جدید" }}</h2><form method="post" action="/admin/blog/save"><input type="hidden" name="id" value="{{ post.id if post else '' }}"><label>عنوان مطلب</label><input name="title" maxlength="160" required value="{{ post.title if post else '' }}"><label>دسته‌بندی</label><input name="category" maxlength="60" required value="{{ post.category if post else 'آموزش و فناوری' }}"><label>خلاصه مطلب</label><textarea name="excerpt" maxlength="400" required>{{ post.excerpt if post else '' }}</textarea><label>متن کامل</label><textarea name="content" maxlength="30000" required>{{ post.content if post else '' }}</textarea><label>وضعیت</label><select name="status"><option value="draft" {% if not post or post.status == 'draft' %}selected{% endif %}>پیش‌نویس — فقط در پنل مدیریت</option><option value="published" {% if post and post.status == 'published' %}selected{% endif %}>منتشرشده — قابل مشاهده برای همه</option></select><button type="submit">ذخیره مطلب</button><a class="btn" href="/admin/blog">لغو</a></form></section><h2>مطالب ثبت‌شده</h2>{% for item in posts %}<section class="card"><div class="row"><b>{{ item.title }}</b><span class="{{ 'published' if item.status == 'published' else 'draft' }}">{{ 'منتشرشده' if item.status == 'published' else 'پیش‌نویس' }}</span></div><p class="muted">{{ item.category }} · آخرین ویرایش: {{ item.updated_at[:10] }}</p><a class="btn" href="/admin/blog?edit={{ item.id }}">ویرایش</a>{% if item.status == 'published' %}<a class="btn" href="/blog/{{ item.id }}" target="_blank">مشاهده مطلب</a>{% endif %}<form method="post" action="/admin/blog/delete/{{ item.id }}" style="display:inline" onsubmit="return confirm('این مطلب حذف شود؟')"><button type="submit">حذف</button></form></section>{% else %}<section class="card">هنوز مطلبی ثبت نشده است.</section>{% endfor %}</main></html>"""
+
+def admin_required():
+    if not session.get("admin_ok"):
+        return redirect(url_for("admin"))
+    return None
+
+@app.get("/admin/blog")
+def admin_blog():
+    denied = admin_required()
+    if denied: return denied
+    with db() as c:
+        posts = [dict(row) for row in c.execute("SELECT id,title,category,status,updated_at FROM blog_posts ORDER BY updated_at DESC,id DESC").fetchall()]
+        edit_id = request.args.get("edit", type=int)
+        row = c.execute("SELECT * FROM blog_posts WHERE id=?", (edit_id,)).fetchone() if edit_id else None
+    return render_template_string(BLOG_ADMIN, posts=posts, post=dict(row) if row else None)
+
+@app.post("/admin/blog/save")
+def admin_blog_save():
+    denied = admin_required()
+    if denied: return denied
+    post_id = request.form.get("id", "").strip()
+    title = request.form.get("title", "").strip()[:160]
+    category = request.form.get("category", "").strip()[:60]
+    excerpt = request.form.get("excerpt", "").strip()[:400]
+    content = request.form.get("content", "").strip()[:30000]
+    status = request.form.get("status", "draft").strip()
+    if not title or not category or not excerpt or not content or status not in ("draft", "published"):
+        abort(400)
+    now = stamp()
+    with db() as c:
+        if post_id:
+            try: post_id = int(post_id)
+            except ValueError: abort(400)
+            existing = c.execute("SELECT published_at FROM blog_posts WHERE id=?", (post_id,)).fetchone()
+            if not existing: abort(404)
+            published_at = (existing["published_at"] or now) if status == "published" else None
+            c.execute("UPDATE blog_posts SET title=?,category=?,excerpt=?,content=?,status=?,updated_at=?,published_at=? WHERE id=?",
+                      (title,category,excerpt,content,status,now,published_at,post_id))
+        else:
+            c.execute("INSERT INTO blog_posts(title,category,excerpt,content,status,created_at,updated_at,published_at) VALUES(?,?,?,?,?,?,?,?)",
+                      (title,category,excerpt,content,status,now,now,now if status == "published" else None))
+    return redirect(url_for("admin_blog"))
+
+@app.post("/admin/blog/delete/<int:post_id>")
+def admin_blog_delete(post_id):
+    denied = admin_required()
+    if denied: return denied
+    with db() as c:
+        c.execute("DELETE FROM blog_posts WHERE id=?", (post_id,))
+    return redirect(url_for("admin_blog"))
 
 @app.route("/admin",methods=["GET","POST"])
 def admin():
