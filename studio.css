@@ -50,3 +50,7 @@ body.theme-light .ai-chat-panel{background:linear-gradient(145deg,#fff,#f2f5ff)}
 .ai-pdf-export{display:block;margin-top:8px;font-size:10px;padding:5px 9px}
 @media(max-width:850px){.ai-image-tool{grid-template-columns:1fr}.ai-image-output{grid-column:auto}}
 @media(max-width:600px){.ai-file-row{padding:9px 11px 0}.ai-image-tool{padding:13px}.ai-image-tool button{width:100%}}
+
+
+/* Public blog listing and filters */
+.blog-toolbar{display:grid;grid-template-columns:minmax(0,2fr) minmax(180px,1fr);gap:12px;margin:0 0 17px}.blog-toolbar input,.blog-toolbar select{width:100%;min-width:0;background:#071226;color:#eef5ff;border:1px solid var(--studio-border);border-radius:10px;padding:11px 13px;font:inherit;font-size:12px;outline:none}.blog-toolbar input:focus,.blog-toolbar select:focus{border-color:var(--studio-accent)}.blog-card{display:flex;flex-direction:column;align-items:flex-start;min-height:235px}.blog-card h3{margin:14px 0 7px}.blog-card p{font-size:13px;line-height:1.9;flex:1}.blog-date{display:block;color:var(--studio-muted);font-size:10px;margin:8px 0}.blog-read{display:inline-flex;color:var(--studio-accent);font-size:12px;margin-top:8px}.blog-empty{grid-column:1/-1}.blog-grid{align-items:stretch}@media(max-width:600px){.blog-toolbar{grid-template-columns:1fr}}
