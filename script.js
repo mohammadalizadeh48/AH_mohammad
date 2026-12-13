@@ -13,6 +13,36 @@ function message(out,text,ok=true){if(out){out.textContent=text;out.style.color=
 async function api(url,options={}){const r=await fetch(url,{...options,headers:{"Content-Type":"application/json",...(options.headers||{})}});const data=await r.json().catch(()=>({}));if(!r.ok)throw new Error(data.error||"در ارتباط با سرور مشکلی پیش آمد.");return data}
 async function loadSite(){try{const d=await api("/api/site");const grid=$("#projectGrid");grid.replaceChildren();(d.projects||[]).forEach(p=>{const u=p.url||"",title=p.title||"ربات تلگرام";const type=u.includes("mohammad123alizadeh_bot")?"war":u.includes("mohammad12543778alizadeh_bot")?"dollar":u.includes("mohammad125437178alizadeh_bot")?"time":u.includes("mohammad127437178alizadeh_bot")?"hafez":u.includes("mohammad12543alizadeh_bot")?"age":title.includes("حافظ")?"hafez":title.includes("سن")?"age":title.includes("ساعت")?"time":title.includes("دلار")?"dollar":"war";const a=document.createElement("a");a.className="studio-card project-card";a.href=u;a.target="_blank";a.rel="noopener";const art=document.createElement("div");art.className="project-art";const img=document.createElement("img");img.className="project-cover";img.src="/images/bots/"+type+".svg?v=studio20261110";img.alt="تصویر "+title;img.onerror=()=>img.remove();art.append(img);const info=document.createElement("div");info.className="project-info";const desc=document.createElement("div");const h=document.createElement("h3");h.textContent=title;const pdesc=document.createElement("p");pdesc.textContent=p.description||"";desc.append(h,pdesc);const arrow=document.createElement("span");arrow.className="project-arrow";arrow.textContent="↗";info.append(desc,arrow);const tags=document.createElement("div");tags.className="project-tags";tags.innerHTML="<span>ربات تلگرام</span>";a.append(art,info,tags);grid.append(a)});$("#projectCount").textContent=(d.projects||[]).length+" ربات ثبت‌شده";}catch(e){$("#projectCount").textContent="دریافت اطلاعات ناموفق"}}
 async function loadPortfolio(){const box=$("#portfolioGrid"),count=$("#portfolioCount");try{const d=await api("/api/site");const rows=Array.isArray(d.portfolio)?d.portfolio:[];box.replaceChildren();count.textContent=rows.length.toLocaleString("fa-IR")+" پروژه";if(!rows.length){const empty=document.createElement("div");empty.className="glass-panel portfolio-empty";empty.textContent="هنوز پروژه‌ای ثبت نشده است. پروژه‌های جدید به‌زودی در این بخش معرفی می‌شوند.";box.append(empty);return}rows.forEach(item=>{const card=document.createElement("article");card.className="studio-card portfolio-card";const art=document.createElement("div");art.className="portfolio-art";if(item.image){const img=document.createElement("img");img.src=item.image;img.alt="تصویر "+(item.title||"پروژه");img.loading="lazy";img.onerror=()=>{img.remove();art.classList.add("portfolio-art-empty")};art.append(img)}else{art.classList.add("portfolio-art-empty");const mark=document.createElement("span");mark.textContent="✦";art.append(mark)}const body=document.createElement("div");body.className="portfolio-body";const category=document.createElement("span");category.className="soft-tag";category.textContent=item.category||"پروژه";const title=document.createElement("h3");title.textContent=item.title||"پروژه بدون عنوان";const desc=document.createElement("p");desc.textContent=item.description||"توضیحی برای این پروژه ثبت نشده است.";body.append(category,title,desc);card.append(art,body);if(item.url){const link=document.createElement("a");link.className="portfolio-link";link.href=item.url;link.target="_blank";link.rel="noopener noreferrer";link.textContent="مشاهده پروژه ↗";card.append(link)}box.append(card)})}catch(e){box.replaceChildren();count.textContent="خطا در دریافت";const error=document.createElement("div");error.className="glass-panel";error.textContent="بارگذاری پروژه‌ها انجام نشد. لطفاً بعداً دوباره تلاش کن.";box.append(error)}}
+
+let blogPosts = [];
+function renderBlogPosts(){
+ const box=$("#blogGrid"),count=$("#blogCount"),query=($("#blogSearch")?.value||"").trim().toLocaleLowerCase("fa");
+ const category=$("#blogCategory")?.value||"";
+ const rows=blogPosts.filter(p=>(!category||p.category===category)&&(!query||[p.title,p.excerpt,p.category].join(" ").toLocaleLowerCase("fa").includes(query)));
+ box.replaceChildren();count.textContent=blogPosts.length.toLocaleString("fa-IR")+" مطلب منتشرشده";
+ if(!rows.length){const empty=document.createElement("div");empty.className="glass-panel blog-empty";empty.textContent=blogPosts.length?"مطلبی با این جست‌وجو پیدا نشد.":"هنوز مطلبی منتشر نشده است. مطالب تازه پس از آماده‌سازی در این بخش قرار می‌گیرند.";box.append(empty);return}
+ rows.forEach(post=>{
+  const card=document.createElement("article");card.className="studio-card blog-card";
+  const tag=document.createElement("span");tag.className="soft-tag";tag.textContent=post.category||"مطالب";
+  const title=document.createElement("h3");title.textContent=post.title;
+  const excerpt=document.createElement("p");excerpt.textContent=post.excerpt||"";
+  const meta=document.createElement("small");meta.className="blog-date";meta.textContent=post.published_at?new Date(post.published_at).toLocaleDateString("fa-IR"):"";
+  const link=document.createElement("a");link.className="blog-read";link.href="/blog/"+encodeURIComponent(post.id);link.textContent="مطالعه مطلب ←";
+  card.append(tag,title,excerpt,meta,link);box.append(card);
+ });
+}
+async function loadBlog(){
+ try{
+  const data=await api("/api/blog");blogPosts=Array.isArray(data.posts)?data.posts:[];
+  const select=$("#blogCategory"),categories=[...new Set(blogPosts.map(p=>p.category).filter(Boolean))];
+  select.replaceChildren();const all=document.createElement("option");all.value="";all.textContent="همه دسته‌بندی‌ها";select.append(all);
+  categories.forEach(value=>{const option=document.createElement("option");option.value=value;option.textContent=value;select.append(option)});
+  renderBlogPosts();
+ }catch(error){$("#blogCount").textContent="دریافت ناموفق";$("#blogGrid").textContent="بارگذاری مطالب انجام نشد. لطفاً بعداً دوباره تلاش کن."}
+}
+$("#blogSearch")?.addEventListener("input",renderBlogPosts);
+$("#blogCategory")?.addEventListener("change",renderBlogPosts);
+
 async function loadStats(){try{const d=await api("/api/stats");$("#statBots").textContent=d.bots??"—";$("#statVisits").textContent=Number(d.visits||0).toLocaleString("fa-IR");$("#statProjects").textContent=d.projects??"نامشخص";$("#statUsers").textContent=d.users??"نامشخص";$("#statServices").textContent=d.services??"نامشخص"}catch{}}
 async function loadStatus(){const box=$("#statusList");try{const rows=await api("/api/status");box.replaceChildren();rows.forEach(x=>{const card=document.createElement("article");card.className="studio-card status-unknown";const h=document.createElement("h3");h.textContent=x.name;const p=document.createElement("p");p.textContent=x.label;card.append(h,p);box.append(card)});if(!rows.length)box.textContent="سرویسی ثبت نشده است."}catch{box.textContent="دریافت وضعیت ممکن نشد."}}
 $("#refreshStatus")?.addEventListener("click",loadStatus);
@@ -320,5 +350,5 @@ $("#resetGuess")?.addEventListener("click",()=>{target=Math.floor(Math.random()*
 $$("[data-rps]").forEach(b=>b.addEventListener("click",()=>{const opts=["سنگ","کاغذ","قیچی"],computer=opts[Math.floor(Math.random()*3)],you=b.dataset.rps;const result=you===computer?"مساوی شد!":(you==="سنگ"&&computer==="قیچی")||(you==="کاغذ"&&computer==="سنگ")||(you==="قیچی"&&computer==="کاغذ")?"تو بردی!":"این بار کامپیوتر برد.";$("#rpsResult").textContent="تو: "+you+" | کامپیوتر: "+computer+" — "+result}));
 const saved=JSON.parse(localStorage.getItem("studioPrefs")||"{}");function applyPrefs(p){document.body.classList.toggle("theme-light",p.theme==="light");document.body.classList.toggle("accent-purple",p.accent==="purple");document.body.classList.toggle("accent-cyan",p.accent==="cyan");$("#themeSelect").value=p.theme||"dark";$("#accentSelect").value=p.accent||"blue"}applyPrefs(saved);
 $("#saveSettings")?.addEventListener("click",()=>{const p={theme:$("#themeSelect").value,accent:$("#accentSelect").value};localStorage.setItem("studioPrefs",JSON.stringify(p));applyPrefs(p);message($("#settingsResult"),"تنظیمات در همین مرورگر ذخیره شد.")});
-loadSite();loadPortfolio();loadStats();loadStatus();loadIdeas();
+loadSite();loadPortfolio();loadBlog();loadStats();loadStatus();loadIdeas();
 });
