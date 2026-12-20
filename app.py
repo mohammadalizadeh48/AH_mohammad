@@ -45,14 +45,29 @@ def make_qr_data(value):
     buffer = io.BytesIO()
     image.save(buffer, format="PNG")
     return "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
-DEFAULT_DATA = {"contact":"https://t.me/mohammad52766","projects":[],"portfolio":[]}
+DEFAULT_DATA = {
+    "contact": "https://t.me/mohammad52766",
+    "projects": [],
+    "portfolio": [],
+    "downloads": [],
+    "awards": []
+}
 
 def load_data():
     try:
-        d=json.loads(DATA_FILE.read_text(encoding="utf-8"))
-        if isinstance(d,dict) and isinstance(d.get("projects"),list): return d
-    except (OSError,ValueError): pass
-    return DEFAULT_DATA
+        d = json.loads(DATA_FILE.read_text(encoding="utf-8"))
+        if isinstance(d, dict):
+            out = json.loads(json.dumps(DEFAULT_DATA))
+            out.update(d)
+            for key in ("projects", "portfolio", "downloads", "awards"):
+                if not isinstance(out.get(key), list):
+                    out[key] = []
+            if not isinstance(out.get("contact"), str) or not out["contact"].startswith("https://t.me/"):
+                out["contact"] = DEFAULT_DATA["contact"]
+            return out
+    except (OSError, ValueError):
+        pass
+    return json.loads(json.dumps(DEFAULT_DATA))
 
 def db():
     c=sqlite3.connect(DB_FILE); c.row_factory=sqlite3.Row
@@ -89,13 +104,13 @@ def ensure_blog_seed():
         if not exists:
             c.execute(
                 "INSERT INTO blog_posts(title,category,excerpt,content,status,created_at,updated_at,published_at) "
-                "VALUES(?,?,?,?,?,?,?,NULL)",
+                "VALUES(?,?,?,?,?,?,?,?)",
                 ("به محمد استودیو خوش آمدید", "معرفی محمد استودیو",
                  "در این مطلب با هدف و بخش‌های مختلف محمد استودیو آشنا می‌شوید.",
                  "محمد استودیو فضایی برای معرفی پروژه‌ها، ابزارها و تجربه‌های آموزشی است.\n\n"
                  "در بخش وبلاگ و مطالب، آموزش‌ها و نوشته‌های مرتبط با فناوری، برنامه‌نویسی و ابزارهای کاربردی منتشر خواهند شد.\n\n"
-                 "این مطلب نمونه برای شروع وبلاگ آماده شده و تا زمان انتشار توسط مدیر، برای بازدیدکنندگان نمایش داده نمی‌شود.",
-                 "draft", now, now)
+                 "از طریق بخش ابزارها می‌توانید QR بسازید، لینک کوتاه کنید، رمز امن تولید کنید و از دستیار هوشمند استفاده کنید.",
+                 "published", now, now, now)
             )
 
 ensure_blog_seed()
@@ -537,17 +552,44 @@ def ai_generate_image():
 
 @app.get("/api/stats")
 def stats():
-    d=load_data()
+    d = load_data()
     with db() as c:
-        visits=c.execute("SELECT COALESCE(SUM(count),0) n FROM visits").fetchone()["n"]
-        suggestions=c.execute("SELECT COUNT(*) n FROM suggestions").fetchone()["n"]
-        messages=c.execute("SELECT COUNT(*) n FROM messages").fetchone()["n"]
-    return jsonify(bots=len(d.get("projects",[])),projects=len(d.get("portfolio",[])),users=None,visits=visits,services=None,suggestions=suggestions,messages=messages)
+        visits = c.execute("SELECT COALESCE(SUM(count),0) n FROM visits").fetchone()["n"]
+        suggestions = c.execute("SELECT COUNT(*) n FROM suggestions").fetchone()["n"]
+        messages = c.execute("SELECT COUNT(*) n FROM messages").fetchone()["n"]
+        blog_posts = c.execute("SELECT COUNT(*) n FROM blog_posts WHERE status='published'").fetchone()["n"]
+    downloads = [x for x in d.get("downloads", []) if isinstance(x, dict) and str(x.get("url", "")).strip()]
+    return jsonify(
+        bots=len(d.get("projects", [])),
+        projects=len(d.get("portfolio", [])),
+        visits=visits,
+        suggestions=suggestions,
+        messages=messages,
+        blogPosts=blog_posts,
+        downloads=len(downloads)
+    )
 
 @app.get("/api/status")
 def status():
-    # Public Telegram bot links do not expose a trustworthy health-check endpoint.
-    return jsonify([{"name":p.get("title","ربات"),"status":"unknown","label":"وضعیت نامشخص"} for p in load_data().get("projects",[])])
+    items = []
+    for p in load_data().get("projects", []):
+        name = str(p.get("title") or "ربات").strip() or "ربات"
+        url = str(p.get("url") or "").strip()
+        row = {"name": name, "url": url, "status": "unknown", "label": "نامشخص", "note": "بررسی مستقیم وضعیت API تلگرام در دسترس نیست."}
+        if url.startswith(("https://", "http://")):
+            try:
+                req = urllib.request.Request(url, headers={"User-Agent": "MohammadStudioStatus/1.0"}, method="GET")
+                with urllib.request.urlopen(req, timeout=6) as resp:
+                    code = getattr(resp, "status", 200)
+                if 200 <= int(code) < 400:
+                    row.update({"status": "online", "label": "در دسترس", "note": "لینک سرویس قابل دسترسی است."})
+                else:
+                    row.update({"status": "offline", "label": "عدم دسترسی", "note": f"پاسخ ناموفق (کد {code})."})
+            except Exception:
+                # For Telegram public pages/network limits, keep a non-fake unknown/offline signal.
+                row.update({"status": "unknown", "label": "نامشخص", "note": "عدم امکان بررسی خودکار در حال حاضر؛ لینک ثبت شده است."})
+        items.append(row)
+    return jsonify(items)
 
 @app.post("/api/contact")
 def contact():

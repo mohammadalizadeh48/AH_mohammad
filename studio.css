@@ -54,3 +54,22 @@ body.theme-light .ai-chat-panel{background:linear-gradient(145deg,#fff,#f2f5ff)}
 
 /* Public blog listing and filters */
 .blog-toolbar{display:grid;grid-template-columns:minmax(0,2fr) minmax(180px,1fr);gap:12px;margin:0 0 17px}.blog-toolbar input,.blog-toolbar select{width:100%;min-width:0;background:#071226;color:#eef5ff;border:1px solid var(--studio-border);border-radius:10px;padding:11px 13px;font:inherit;font-size:12px;outline:none}.blog-toolbar input:focus,.blog-toolbar select:focus{border-color:var(--studio-accent)}.blog-card{display:flex;flex-direction:column;align-items:flex-start;min-height:235px}.blog-card h3{margin:14px 0 7px}.blog-card p{font-size:13px;line-height:1.9;flex:1}.blog-date{display:block;color:var(--studio-muted);font-size:10px;margin:8px 0}.blog-read{display:inline-flex;color:var(--studio-accent);font-size:12px;margin-top:8px}.blog-empty{grid-column:1/-1}.blog-grid{align-items:stretch}@media(max-width:600px){.blog-toolbar{grid-template-columns:1fr}}
+
+
+/* Downloads, awards, status badges */
+.download-card{display:flex;flex-direction:column;gap:10px}
+.download-meta{margin-top:auto}
+.download-btn{align-self:flex-start;margin-top:6px}
+.status-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.status-badge{font-size:10px;padding:4px 9px;border-radius:999px;border:1px solid var(--studio-border);white-space:nowrap}
+.status-badge.is-online{color:#7fffc4;background:rgba(60,220,140,.1);border-color:rgba(60,220,140,.35)}
+.status-badge.is-unknown{color:#ffd27b;background:rgba(255,210,120,.08);border-color:rgba(255,210,120,.28)}
+.status-badge.is-offline{color:#ff9cae;background:rgba(255,120,140,.08);border-color:rgba(255,120,140,.28)}
+.status-online{border-right:3px solid #54e5ad}
+.status-offline{border-right:3px solid #ff8297}
+.status-card p{font-size:12px;margin:8px 0}
+.awards-list{border-right:1px solid #315b8b;margin-right:10px;padding-right:25px;display:grid;gap:25px}
+.award-item{position:relative}
+.award-item:before{content:"";position:absolute;right:-31px;top:8px;width:10px;height:10px;background:var(--studio-accent);border-radius:50%;box-shadow:0 0 14px var(--studio-accent)}
+.award-item p,.award-item small{color:var(--studio-muted);font-size:12px}
+.premium-actions{justify-content:center;margin-top:18px}
