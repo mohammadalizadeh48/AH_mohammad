@@ -344,6 +344,30 @@ loadAiModels();
 $("#shortenUrl")?.addEventListener("click",async()=>{const out=$("#shortUrlOutput");try{const d=await api("/api/shorten",{method:"POST",body:JSON.stringify({url:$("#longUrl").value.trim()})});out.textContent=d.url}catch(e){message(out,e.message,false)}});
 $("#toUpper")?.addEventListener("click",()=>$("#convertOutput").textContent=$("#convertInput").value.toUpperCase());
 $("#toLower")?.addEventListener("click",()=>$("#convertOutput").textContent=$("#convertInput").value.toLowerCase());
+$("#clearShareTool")?.addEventListener("click",()=>{$("#shareTitle").value="";$("#shareText").value="";$("#shareFile").value="";const out=$("#shareOutput");out.textContent="";});
+$("#makeShareLink")?.addEventListener("click",async()=>{
+  const out=$("#shareOutput");
+  const text=$("#shareText").value.trim();
+  const file=$("#shareFile").files[0];
+  const title=$("#shareTitle").value.trim();
+  if(!text && !file){message(out,"یک متن بنویس یا یک فایل انتخاب کن.",false);return;}
+  const fd=new FormData();
+  if(title) fd.append("title",title);
+  if(text) fd.append("text",text);
+  if(file) fd.append("file",file);
+  out.textContent="در حال ساخت لینک...";
+  try{
+    const r=await fetch("/api/share/create",{method:"POST",body:fd});
+    const d=await r.json().catch(()=>({}));
+    if(!r.ok) throw new Error(d.error||"ساخت لینک ناموفق بود.");
+    out.replaceChildren();
+    const p=document.createElement("p"); p.textContent="لینک آماده شد:"; out.append(p);
+    const a=document.createElement("a"); a.href=d.url; a.target="_blank"; a.rel="noopener"; a.textContent=d.url; a.className="text-action"; out.append(a);
+    const copy=document.createElement("button"); copy.type="button"; copy.className="text-action"; copy.textContent="کپی لینک";
+    copy.addEventListener("click",async()=>{try{await navigator.clipboard.writeText(d.url);copy.textContent="کپی شد";setTimeout(()=>copy.textContent="کپی لینک",1200)}catch{copy.textContent="کپی نشد"}});
+    out.append(document.createElement("br"),copy);
+  }catch(e){message(out,e.message,false);}
+});
 $("#contactForm")?.addEventListener("submit",async e=>{e.preventDefault();const form=new FormData(e.currentTarget);try{const d=await api("/api/contact",{method:"POST",body:JSON.stringify(Object.fromEntries(form))});message($("#contactResult"),d.message);e.currentTarget.reset()}catch(err){message($("#contactResult"),err.message,false)}});
 async function loadIdeas(){const box=$("#ideasList");try{const rows=await api("/api/suggestions");box.replaceChildren();rows.forEach(x=>{const item=document.createElement("div");item.className="glass-panel idea-item";const content=document.createElement("div");const h=document.createElement("h4");h.textContent=x.title;const p=document.createElement("p");p.textContent=x.description||"";content.append(h,p);const b=document.createElement("button");b.className="vote-btn";b.textContent="♡ "+Number(x.votes).toLocaleString("fa-IR");b.addEventListener("click",async()=>{try{await api("/api/suggestions/"+x.id+"/vote",{method:"POST",body:"{}"});loadIdeas()}catch(e){b.textContent=e.message}});item.append(content,b);box.append(item)});if(!rows.length)box.textContent="هنوز پیشنهادی ثبت نشده است."}catch{box.textContent="دریافت پیشنهادها ممکن نشد."}}
 $("#ideaForm")?.addEventListener("submit",async e=>{e.preventDefault();const f=new FormData(e.currentTarget);try{const d=await api("/api/suggestions",{method:"POST",body:JSON.stringify(Object.fromEntries(f))});message($("#ideaResult"),d.message);e.currentTarget.reset();loadIdeas()}catch(err){message($("#ideaResult"),err.message,false)}});
@@ -351,6 +375,12 @@ let target=Math.floor(Math.random()*20)+1,attempts=0;
 $("#guessButton")?.addEventListener("click",()=>{const n=Number($("#guessInput").value),out=$("#guessResult");if(n<1||n>20||!Number.isInteger(n)){message(out,"عدد بین ۱ تا ۲۰ وارد کن.",false);return}attempts++;message(out,n===target?"آفرین! درست حدس زدی؛ تعداد تلاش: "+attempts:n<target?"عدد بزرگ‌تری انتخاب کن.":"عدد کوچک‌تری انتخاب کن.");if(n===target)$("#guessButton").disabled=true});
 $("#resetGuess")?.addEventListener("click",()=>{target=Math.floor(Math.random()*20)+1;attempts=0;$("#guessInput").value="";$("#guessButton").disabled=false;$("#guessResult").textContent="بازی جدید شروع شد."});
 $$("[data-rps]").forEach(b=>b.addEventListener("click",()=>{const opts=["سنگ","کاغذ","قیچی"],computer=opts[Math.floor(Math.random()*3)],you=b.dataset.rps;const result=you===computer?"مساوی شد!":(you==="سنگ"&&computer==="قیچی")||(you==="کاغذ"&&computer==="سنگ")||(you==="قیچی"&&computer==="کاغذ")?"تو بردی!":"این بار کامپیوتر برد.";$("#rpsResult").textContent="تو: "+you+" | کامپیوتر: "+computer+" — "+result}));
+$("#rollDice")?.addEventListener("click",()=>{const n=Math.floor(Math.random()*6)+1;const faces={1:"⚀",2:"⚁",3:"⚂",4:"⚃",5:"⚄",6:"⚅"};$("#diceResult").textContent=(faces[n]||"🎲")+" عدد "+n.toLocaleString("fa-IR")+" آمد.";});
+function flipCoin(choice){const result=Math.random()<0.5?"شیر":"خط";const win=result===choice?"بردی!":"باختی این دور."; $("#coinResult").textContent="انتخاب تو: "+choice+" | نتیجه: "+result+" — "+win;}
+$("#flipHeads")?.addEventListener("click",()=>flipCoin("شیر"));
+$("#flipTails")?.addEventListener("click",()=>flipCoin("خط"));
+const challenges=["۱۰ ثانیه سکوت کن 😄","یک جمله انگیزشی بگو.","یک ایده برای ربات جدید بگو.","یک ایموجی که حالت الانته بفرست.","یک هدف کوچیک برای امروز بنویس.","اسم یک آهنگ خوب بگو.","۳ تا چیز خوب امروز رو یادآوری کن.","یک پیام مثبت به یکی از دوستات بده."];
+$("#randomChallenge")?.addEventListener("click",()=>{$("#challengeResult").textContent=challenges[Math.floor(Math.random()*challenges.length)];});
 const saved=JSON.parse(localStorage.getItem("studioPrefs")||"{}");function applyPrefs(p){document.body.classList.toggle("theme-light",p.theme==="light");document.body.classList.toggle("accent-purple",p.accent==="purple");document.body.classList.toggle("accent-cyan",p.accent==="cyan");$("#themeSelect").value=p.theme||"dark";$("#accentSelect").value=p.accent||"blue"}applyPrefs(saved);
 $("#saveSettings")?.addEventListener("click",()=>{const p={theme:$("#themeSelect").value,accent:$("#accentSelect").value};localStorage.setItem("studioPrefs",JSON.stringify(p));applyPrefs(p);message($("#settingsResult"),"تنظیمات در همین مرورگر ذخیره شد.")});
 loadSite();loadPortfolio();loadBlog();loadDownloads();loadAwards();loadStats();loadStatus();loadIdeas();

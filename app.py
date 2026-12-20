@@ -31,9 +31,11 @@ LEGACY_UPLOAD_DIR = BASE_DIR / "uploads"
 if not UPLOAD_DIR.exists() and LEGACY_UPLOAD_DIR.exists() and UPLOAD_DIR != LEGACY_UPLOAD_DIR:
     shutil.copytree(LEGACY_UPLOAD_DIR, UPLOAD_DIR)
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
-GENERATED_DIR = Path(os.environ.get("GENERATED_FILES_DIR", str(PERSISTENT_DIR / "generated_files"))).resolve()
+_default_generated = PERSISTENT_DIR / "generated_files"
+GENERATED_DIR = Path(os.environ.get("GENERATED_FILES_DIR", str(_default_generated))).resolve()
 if GENERATED_DIR == BASE_DIR or BASE_DIR in GENERATED_DIR.parents:
-    raise RuntimeError("GENERATED_FILES_DIR must be outside the public application directory")
+    # Fallback for local/default runs where data dir is the app dir.
+    GENERATED_DIR = (Path(os.environ.get("TEMP") or os.environ.get("TMP") or "/tmp") / "mohammad_studio_generated").resolve()
 GENERATED_DIR.mkdir(parents=True, exist_ok=True)
 QR_IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif"}
 QR_MEDIA_EXTENSIONS = QR_IMAGE_EXTENSIONS | {".mp4", ".webm", ".mov", ".m4v"}
@@ -92,26 +94,72 @@ def db():
     );
     CREATE INDEX IF NOT EXISTS idx_ai_conversations_owner_updated
         ON ai_conversations(owner, updated_at DESC);
+    CREATE TABLE IF NOT EXISTS shares(
+        code TEXT PRIMARY KEY,
+        kind TEXT NOT NULL,
+        title TEXT NOT NULL,
+        content_text TEXT,
+        filename TEXT,
+        mime TEXT,
+        created_at TEXT NOT NULL
+    );
     """)
+    cols=[r[1] for r in c.execute("PRAGMA table_info(shares)").fetchall()]
+    if 'original_name' not in cols:
+        c.execute("ALTER TABLE shares ADD COLUMN original_name TEXT")
     return c
 
 def stamp(): return datetime.now(timezone.utc).isoformat()
 
 def ensure_blog_seed():
     now = stamp()
+    seeds = [
+        ("به محمد استودیو خوش آمدید", "معرفی محمد استودیو",
+         "در این مطلب با هدف و بخش‌های مختلف محمد استودیو آشنا می‌شوید.",
+         "محمد استودیو فضایی برای معرفی پروژه‌ها، ابزارها و تجربه‌های آموزشی است.\n\n"
+         "در بخش وبلاگ و مطالب، آموزش‌ها و نوشته‌های مرتبط با فناوری، برنامه‌نویسی و ابزارهای کاربردی منتشر خواهند شد.\n\n"
+         "از طریق بخش ابزارها می‌توانید QR بسازید، لینک کوتاه کنید، رمز امن تولید کنید، فایل/متن را به لینک تبدیل کنید و از دستیار هوشمند استفاده کنید."),
+        ("چطور از ابزار تبدیل فایل به لینک استفاده کنیم؟", "آموزش ابزارها",
+         "راهنمای سریع برای ساخت لینک اشتراک‌گذاری از متن، عکس، ویدیو یا فایل.",
+         "۱) وارد بخش «ابزارهای آنلاین» شوید.\n"
+         "۲) در کارت «تبدیل متن/فایل به لینک»، متن خود را بنویسید یا فایل را انتخاب کنید.\n"
+         "۳) روی «ساخت لینک» بزنید.\n"
+         "۴) لینک ساخته‌شده را کپی و برای دیگران بفرستید.\n\n"
+         "وقتی کسی لینک را باز کند، همان متن یا فایل برایش نمایش داده می‌شود. برای فایل‌های تصویری و ویدیویی، پیش‌نمایش هم نمایش داده می‌شود."),
+        ("معرفی ربات‌های محمد استودیو", "ربات‌های تلگرام",
+         "مروری کوتاه روی ربات‌های تلگرامی محمد استودیو و کاربرد هرکدام.",
+         "در محمد استودیو چند ربات تلگرامی برای کاربردهای سرگرمی و روزمره ساخته شده است:\n\n"
+         "• بازی جنگی تفننی: برای سرگرمی و تجربه یک بازی ساده تلگرامی.\n"
+         "• ربات قیمت دلار: برای مشاهده قیمت دلار.\n"
+         "• ربات ساعت و زمان: ابزار کاربردی مرتبط با زمان.\n"
+         "• فال حافظ: دریافت فال حافظ با فضای فارسی و دلنشین.\n"
+         "• تخمین سن با هوش مصنوعی: تجربه سرگرم‌کننده تخمین سن.\n\n"
+         "برای استفاده کافی است روی کارت هر ربات کلیک کنید تا در تلگرام باز شود.")
+    ]
     with db() as c:
         exists = c.execute("SELECT 1 FROM blog_posts LIMIT 1").fetchone()
         if not exists:
-            c.execute(
-                "INSERT INTO blog_posts(title,category,excerpt,content,status,created_at,updated_at,published_at) "
-                "VALUES(?,?,?,?,?,?,?,?)",
-                ("به محمد استودیو خوش آمدید", "معرفی محمد استودیو",
-                 "در این مطلب با هدف و بخش‌های مختلف محمد استودیو آشنا می‌شوید.",
-                 "محمد استودیو فضایی برای معرفی پروژه‌ها، ابزارها و تجربه‌های آموزشی است.\n\n"
-                 "در بخش وبلاگ و مطالب، آموزش‌ها و نوشته‌های مرتبط با فناوری، برنامه‌نویسی و ابزارهای کاربردی منتشر خواهند شد.\n\n"
-                 "از طریق بخش ابزارها می‌توانید QR بسازید، لینک کوتاه کنید، رمز امن تولید کنید و از دستیار هوشمند استفاده کنید.",
-                 "published", now, now, now)
-            )
+            for title, category, excerpt, content in seeds:
+                c.execute(
+                    "INSERT INTO blog_posts(title,category,excerpt,content,status,created_at,updated_at,published_at) "
+                    "VALUES(?,?,?,?,?,?,?,?)",
+                    (title, category, excerpt, content, "published", now, now, now)
+                )
+        else:
+            # If only the old default draft exists, publish it so blog section is not empty.
+            row = c.execute("SELECT id,title,status FROM blog_posts ORDER BY id ASC LIMIT 2").fetchall()
+            published = c.execute("SELECT COUNT(*) n FROM blog_posts WHERE status='published'").fetchone()["n"]
+            if published == 0 and len(row) == 1 and row[0]["title"] == "به محمد استودیو خوش آمدید" and row[0]["status"] == "draft":
+                c.execute("UPDATE blog_posts SET status='published', published_at=COALESCE(published_at,?), updated_at=? WHERE id=?", (now, now, row[0]["id"]))
+            # Add missing seed posts (safe, no duplicates by title)
+            for title, category, excerpt, content in seeds:
+                has = c.execute("SELECT 1 FROM blog_posts WHERE title=?", (title,)).fetchone()
+                if not has:
+                    c.execute(
+                        "INSERT INTO blog_posts(title,category,excerpt,content,status,created_at,updated_at,published_at) "
+                        "VALUES(?,?,?,?,?,?,?,?)",
+                        (title, category, excerpt, content, "published", now, now, now)
+                    )
 
 ensure_blog_seed()
 def visitor():
@@ -678,16 +726,19 @@ def qr_decode():
         return jsonify(error="تصویر حاوی QR را انتخاب کن."), 400
     extension = Path(uploaded.filename).suffix.lower()
     if extension not in QR_IMAGE_EXTENSIONS:
-        return jsonify(error="برای خواندن QR فقط فایل تصویری PNG/JPG/WEBP/BMP/GIF انتخاب کن."), 400
+        return jsonify(error="برای خواندن QR فقط تصویر PNG/JPG/WEBP/BMP/GIF بفرست."), 400
     try:
         import cv2
         import numpy as np
+    except Exception:
+        return jsonify(error="خواندن QR روی این سرور فعال نیست (پکیج پردازش تصویر نصب نشده)."), 503
+    try:
         raw = uploaded.read()
         if not raw:
-            return jsonify(error="فایل تصویر خالی است."), 400
+            return jsonify(error="فایل تصویر خالی بود."), 400
         image = cv2.imdecode(np.frombuffer(raw, dtype=np.uint8), cv2.IMREAD_COLOR)
         if image is None:
-            return jsonify(error="تصویر قابل خواندن نیست."), 400
+            return jsonify(error="تصویر قابل خواندن نبود."), 400
         detector = cv2.QRCodeDetector()
         decoded = []
         multi = detector.detectAndDecodeMulti(image)
@@ -698,11 +749,114 @@ def qr_decode():
             if value:
                 decoded = [value]
         if not decoded:
-            return jsonify(error="هیچ کد QR خوانایی در این تصویر پیدا نشد."), 422
+            return jsonify(error="هیچ QR معتبری در این تصویر پیدا نشد."), 422
         return jsonify(contents=decoded, content=decoded[0], count=len(decoded))
     except Exception:
         app.logger.exception("QR decoding failed")
-        return jsonify(error="خواندن QR با خطا روبه‌رو شد."), 500
+        return jsonify(error="خواندن QR در این لحظه ممکن نشد."), 500
+
+@app.post("/api/share/create")
+def share_create():
+    text = str(request.form.get("text", "")).strip()
+    uploaded = request.files.get("file")
+    title = str(request.form.get("title", "")).strip()[:120] or "اشتراک‌گذاری محمد استودیو"
+    if not text and (not uploaded or not uploaded.filename):
+        return jsonify(error="یک متن بنویس یا یک فایل انتخاب کن."), 400
+    if len(text) > 20000:
+        return jsonify(error="متن خیلی طولانی است (حداکثر ۲۰۰۰۰ نویسه)."), 400
+    code = secrets.token_urlsafe(8).replace("-", "").replace("_", "")[:10]
+    filename = mime = kind = original_name = None
+    content_text = text if text else None
+    if uploaded and uploaded.filename:
+        original_name = Path(uploaded.filename).name[:120]
+        extension = Path(original_name).suffix.lower()
+        if not extension or len(extension) > 15 or not re.fullmatch(r"\.[a-z0-9]+", extension):
+            extension = ".bin"
+        stored = "share_" + uuid.uuid4().hex + extension
+        dest = UPLOAD_DIR / stored
+        uploaded.save(dest)
+        filename = stored
+        mime = (uploaded.mimetype or "application/octet-stream")[:120]
+        if mime.startswith("image/") or extension in {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"}:
+            kind = "image"
+        elif mime.startswith("video/") or extension in {".mp4", ".webm", ".mov", ".m4v"}:
+            kind = "video"
+        elif mime.startswith("audio/") or extension in {".mp3", ".wav", ".ogg", ".m4a"}:
+            kind = "audio"
+        elif mime == "application/pdf" or extension == ".pdf":
+            kind = "pdf"
+        elif mime.startswith("text/") or extension in {".txt", ".md", ".csv", ".json", ".xml"}:
+            kind = "textfile"
+        else:
+            kind = "file"
+    else:
+        kind = "text"
+        if not title or title == "اشتراک‌گذاری محمد استودیو":
+            title = (text[:40] + ("..." if len(text) > 40 else "")) or title
+    with db() as c:
+        c.execute(
+            "INSERT INTO shares(code,kind,title,content_text,filename,mime,created_at,original_name) VALUES(?,?,?,?,?,?,?,?)",
+            (code, kind, title, content_text, filename, mime, stamp(), original_name)
+        )
+    share_url = request.url_root.rstrip("/") + "/view/" + code
+    return jsonify(url=share_url, code=code, view=share_url)
+
+
+@app.get("/view/<code>")
+def share_view(code):
+    if not re.fullmatch(r"[A-Za-z0-9_-]{6,40}", code or ""):
+        abort(404)
+    with db() as c:
+        row = c.execute("SELECT * FROM shares WHERE code=?", (code,)).fetchone()
+    if not row:
+        abort(404)
+    item = dict(row)
+    media_url = url_for("uploaded_media", filename=item["filename"]) if item.get("filename") else None
+    page = """<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>{{ item.title }} | محمد استودیو</title>
+<style>
+body{margin:0;background:#071225;color:#eef3ff;font-family:Tahoma,Arial,sans-serif;line-height:1.9}
+main{max-width:920px;margin:28px auto;padding:20px}
+.card{background:#0d1b35;border:1px solid #29466f;border-radius:18px;padding:clamp(18px,4vw,36px)}
+a{color:#45d9ff}.muted{color:#9eaccb;font-size:12px}
+img,video{max-width:100%;border-radius:12px;background:#000;display:block}
+.textbox{white-space:pre-wrap;overflow-wrap:anywhere;background:#061020;border:1px solid #28466d;border-radius:12px;padding:16px;font-size:14px}
+.btn{display:inline-block;background:#45d9ff;color:#061225;padding:10px 16px;border-radius:9px;text-decoration:none;font-weight:bold;margin-top:10px}
+.meta{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0 18px}.meta span{background:#08172d;border:1px solid #29466f;border-radius:20px;padding:4px 10px;font-size:11px;color:#b8c8e6}
+</style></head><body><main>
+<p><a href="/">← بازگشت به محمد استودیو</a></p>
+<div class="card">
+  <div class="muted">لینک اشتراک‌گذاری ساخته‌شده در محمد استودیو</div>
+  <h1 style="margin:8px 0 6px">{{ item.title }}</h1>
+  <div class="meta"><span>نوع: {{ item.kind }}</span><span>تاریخ: {{ item.created_at[:10] }}</span>{% if item.original_name %}<span>فایل: {{ item.original_name }}</span>{% endif %}</div>
+  {% if item.content_text %}
+    <h3>متن</h3>
+    <div class="textbox">{{ item.content_text }}</div>
+  {% endif %}
+  {% if media_url %}
+    {% if item.kind == 'image' %}
+      <h3>تصویر</h3>
+      <img src="{{ media_url }}" alt="{{ item.title }}">
+    {% elif item.kind == 'video' %}
+      <h3>ویدیو</h3>
+      <video controls src="{{ media_url }}"></video>
+    {% elif item.kind == 'audio' %}
+      <h3>فایل صوتی</h3>
+      <audio controls src="{{ media_url }}" style="width:100%"></audio>
+    {% elif item.kind == 'pdf' %}
+      <h3>فایل PDF</h3>
+      <p><a class="btn" href="{{ media_url }}" target="_blank" rel="noopener">باز کردن PDF</a></p>
+    {% else %}
+      <h3>فایل</h3>
+      <p><a class="btn" href="{{ media_url }}" download>دانلود فایل</a></p>
+    {% endif %}
+    <p class="muted" style="margin-top:14px">لینک مستقیم فایل: <a href="{{ media_url }}">{{ media_url }}</a></p>
+  {% endif %}
+</div></main></body></html>"""
+    return render_template_string(page, item=item, media_url=media_url)
+
 
 @app.errorhandler(413)
 def request_entity_too_large(_error):
