@@ -1,4 +1,4 @@
 Flask==3.0.3
-qrcode[pil]>=7.4.2,<9
-pypdf>=5.1.0
-python-docx>=1.1.2
+qrcode[pil]==7.4.2
+pypdf==5.1.0
+python-docx==1.1.2
