@@ -15,13 +15,37 @@ LEGACY_DATA_FILE = BASE_DIR / "site_data.json"
 if not DATA_FILE.exists() and LEGACY_DATA_FILE.exists() and DATA_FILE != LEGACY_DATA_FILE:
     shutil.copy2(LEGACY_DATA_FILE, DATA_FILE)
 
+def ensure_seed_sections():
+    """Fill empty content sections from the bundled seed file without overwriting saved data."""
+    if not LEGACY_DATA_FILE.exists() or DATA_FILE == LEGACY_DATA_FILE:
+        return
+    try:
+        saved = json.loads(DATA_FILE.read_text(encoding="utf-8")) if DATA_FILE.exists() else {}
+        seed = json.loads(LEGACY_DATA_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    if not isinstance(saved, dict) or not isinstance(seed, dict):
+        return
+    changed = False
+    for key in ("portfolio", "downloads", "awards", "projects"):
+        if not saved.get(key) and isinstance(seed.get(key), list) and seed[key]:
+            saved[key] = seed[key]
+            changed = True
+    if changed:
+        try:
+            DATA_FILE.write_text(json.dumps(saved, ensure_ascii=False, indent=2), encoding="utf-8")
+        except OSError:
+            pass
+
+ensure_seed_sections()
+
 app = Flask(__name__, static_folder=str(BASE_DIR), static_url_path="")
 app.secret_key = os.environ.get("FLASK_SECRET_KEY") or secrets.token_hex(32)
 app.config.update(
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Lax",
     SESSION_COOKIE_SECURE=os.environ.get("COOKIE_SECURE", "1") == "1",
-    SESSION_COOKIE_DOMAIN=os.environ.get("SESSION_COOKIE_DOMAIN", ".runflare.cloud"),
+    SESSION_COOKIE_DOMAIN=os.environ.get("SESSION_COOKIE_DOMAIN") or None,
     SESSION_COOKIE_NAME="mohammad_studio_session_v2",
     PERMANENT_SESSION_LIFETIME=__import__("datetime").timedelta(days=365),
     MAX_CONTENT_LENGTH=25*1024*1024
@@ -798,7 +822,8 @@ def share_create():
             "INSERT INTO shares(code,kind,title,content_text,filename,mime,created_at,original_name) VALUES(?,?,?,?,?,?,?,?)",
             (code, kind, title, content_text, filename, mime, stamp(), original_name)
         )
-    share_url = request.url_root.rstrip("/") + "/view/" + code
+    proto = request.headers.get("X-Forwarded-Proto") or ("https" if request.host.endswith((".runflare.cloud", ".runflare.run")) else request.scheme)
+    share_url = proto.split(",")[0].strip() + "://" + request.host + "/view/" + code
     return jsonify(url=share_url, code=code, view=share_url)
 
 
