@@ -323,3 +323,55 @@
   .top-contact { font-size: 12px; }
   .ai-composer { flex-direction: column; align-items: stretch; }
 }
+
+/* بوت انیمیشن و آیکون‌های رنگی */
+.boot-screen{position:fixed;inset:0;z-index:100;display:grid;place-content:center;justify-items:center;gap:16px;background:radial-gradient(ellipse at 50% 35%,#fff8ef 0%,#f7f4ee 55%,#efe7da 100%);transition:opacity .55s cubic-bezier(.22,1,.36,1),visibility .55s}
+.boot-screen.is-done{opacity:0;visibility:hidden;pointer-events:none}
+.boot-orb{width:124px;height:124px;border-radius:38px;padding:3px;background:linear-gradient(135deg,#ff8a5b,#ffbf6b 35%,#6dd3c7 68%,#6a8dff);box-shadow:0 18px 40px rgba(149,70,44,.18),0 4px 10px rgba(106,141,255,.16);animation:orbFloat 2.2s ease-in-out infinite}
+.boot-orb-inner{width:100%;height:100%;border-radius:35px;background:linear-gradient(180deg,#fffdf8,#f3ece1);display:grid;place-items:center;position:relative;overflow:hidden}
+.boot-orb-inner::before{content:"";position:absolute;inset:-20%;background:conic-gradient(from 0deg,rgba(255,138,91,.0),rgba(255,138,91,.25),rgba(109,211,199,.25),rgba(106,141,255,.2),rgba(255,138,91,.0));animation:orbSpin 3.2s linear infinite}
+.boot-logo{position:relative;font-size:42px;font-weight:600;color:#2a211a;letter-spacing:0}
+.boot-icon{position:absolute;width:18px;height:18px;border-radius:6px;box-shadow:0 6px 14px rgba(31,27,22,.12)}
+.boot-icon-a{top:18px;inset-inline-start:18px;background:linear-gradient(135deg,#ff8a5b,#ffbf6b);animation:iconBob 1.8s ease-in-out infinite}
+.boot-icon-b{top:22px;inset-inline-end:20px;background:linear-gradient(135deg,#6dd3c7,#58b7e8);border-radius:50%;animation:iconBob 1.8s .2s ease-in-out infinite}
+.boot-icon-c{bottom:20px;inset-inline-start:28px;width:14px;height:14px;background:linear-gradient(135deg,#8a7dff,#c79bff);transform:rotate(45deg);animation:iconBob 1.8s .4s ease-in-out infinite}
+.boot-name{font-size:18px;font-weight:600;color:#2a211a}
+.boot-bar{width:160px;height:4px;border-radius:99px;background:#e7ddd0;overflow:hidden}
+.boot-bar span{display:block;width:45%;height:100%;border-radius:99px;background:linear-gradient(90deg,#ff8a5b,#ffbf6b,#6dd3c7,#6a8dff);animation:bootBar 1.2s ease-in-out infinite}
+
+@keyframes orbFloat{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-8px) scale(1.02)}}
+@keyframes orbSpin{to{transform:rotate(360deg)}}
+@keyframes iconBob{0%,100%{transform:translateY(0) rotate(var(--r,0deg))}50%{transform:translateY(-5px) rotate(var(--r,0deg))}}
+@keyframes bootBar{0%{transform:translateX(-120%)}100%{transform:translateX(260%)}}
+[dir="rtl"] .boot-bar span{animation-name:bootBarRtl}
+@keyframes bootBarRtl{0%{transform:translateX(120%)}100%{transform:translateX(-260%)}}
+
+/* آیکون‌های چندبعدی کنار تیتر بخش‌ها */
+.section-title h2{display:flex;align-items:center;gap:10px}
+.sec-icon{width:34px;height:34px;border-radius:11px;display:inline-grid;place-items:center;flex:none;color:#fff;font-size:15px;font-weight:700;box-shadow:0 8px 18px rgba(31,27,22,.10),inset 0 1px 0 rgba(255,255,255,.55),inset 0 -2px 0 rgba(0,0,0,.08);position:relative}
+.sec-icon::after{content:"";position:absolute;top:4px;inset-inline-start:6px;width:10px;height:6px;border-radius:99px;background:rgba(255,255,255,.55)}
+.si-bots{background:linear-gradient(135deg,#5fb8ff,#4a7dff)}
+.si-projects{background:linear-gradient(135deg,#7c8cff,#b07cff)}
+.si-tools{background:linear-gradient(135deg,#ff9a5f,#ff6f7d)}
+.si-ai{background:linear-gradient(135deg,#46c9a7,#3aaad6)}
+.si-blog{background:linear-gradient(135deg,#f0a35a,#e07a5f)}
+.si-downloads{background:linear-gradient(135deg,#5ec8a5,#3d9f8a)}
+.si-status{background:linear-gradient(135deg,#67c57a,#3fae7a)}
+.si-games{background:linear-gradient(135deg,#ffbf5f,#ff8f6b)}
+.si-stats{background:linear-gradient(135deg,#6aa8ff,#7a7dff)}
+.si-contact{background:linear-gradient(135deg,#59c7d8,#5a8ef0)}
+.si-ideas{background:linear-gradient(135deg,#f2b45c,#ef8d6a)}
+.si-awards{background:linear-gradient(135deg,#f2c45f,#e3a34a)}
+.si-updates{background:linear-gradient(135deg,#8a93a8,#6f7f96)}
+.si-faq{background:linear-gradient(135deg,#86a6d8,#6b86c9)}
+
+/* رنگ‌های نرم کارت‌ها */
+.studio-card{transition:transform 180ms cubic-bezier(.22,1,.36,1), box-shadow 180ms cubic-bezier(.22,1,.36,1), border-color 180ms}
+.studio-card:hover{transform:translateY(-3px);box-shadow:0 10px 24px rgba(31,27,22,.08)}
+.project-card .project-art{background:linear-gradient(180deg,#f3eee6,#e9e1d5)}
+.stat-box{background:linear-gradient(180deg,#fffdf9,#f6f1e8)}
+
+@media (prefers-reduced-motion: reduce){
+  .boot-orb,.boot-orb-inner::before,.boot-icon,.boot-bar span{animation:none}
+  .boot-screen{transition:none}
+}

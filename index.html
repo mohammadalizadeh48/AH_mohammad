@@ -5,8 +5,20 @@
 <title>محمد استودیو</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=studio20261222human"><link rel="stylesheet" href="studio.css?v=studio20261222human">
+<link rel="stylesheet" href="style.css?v=studio20261224boot1"><link rel="stylesheet" href="studio.css?v=studio20261224boot1">
 </head><body class="studio-body">
+<div class="boot-screen" id="bootScreen" aria-hidden="true">
+  <div class="boot-orb">
+    <div class="boot-orb-inner">
+      <span class="boot-icon boot-icon-a"></span>
+      <span class="boot-icon boot-icon-b"></span>
+      <span class="boot-icon boot-icon-c"></span>
+      <span class="boot-logo">M</span>
+    </div>
+  </div>
+  <div class="boot-name">محمد استودیو</div>
+  <div class="boot-bar"><span></span></div>
+</div>
 <div class="studio-shell">
 <aside class="sidebar" id="sidebar">
   <a class="side-brand" href="#home"><span class="brand-dot" aria-hidden="true"></span><span class="brand-name">محمد استودیو</span></a>
@@ -63,17 +75,17 @@
 </section>
 
 <section class="studio-section" id="bots">
-  <div class="section-title"><div><span class="section-index">۰۳</span><h2>ربات‌های تلگرام</h2></div><span class="quiet-count" id="projectCount">در حال بارگذاری…</span></div>
+  <div class="section-title"><div><span class="section-index">۰۳</span><h2><span class="sec-icon si-bots" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="5" y="7" width="14" height="10" rx="3"/><path d="M9 11h.01M15 11h.01M9 15c1.5 1 4.5 1 6 0M12 4v3M8 4h8"/></svg></span>ربات‌های تلگرام</h2></div><span class="quiet-count" id="projectCount">در حال بارگذاری…</span></div>
   <div class="studio-card-grid" id="projectGrid"></div>
 </section>
 
 <section class="studio-section" id="projects">
-  <div class="section-title"><div><span class="section-index">۰۴</span><h2>پروژه‌ها</h2></div><span class="quiet-count" id="portfolioCount">در حال بارگذاری…</span></div>
+  <div class="section-title"><div><span class="section-index">۰۴</span><h2><span class="sec-icon si-projects" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7.5 12 3l8 4.5-8 4.5-8-4.5Z"/><path d="m4 12 8 4.5 8-4.5"/><path d="m4 16.5 8 4.5 8-4.5"/></svg></span>پروژه‌ها</h2></div><span class="quiet-count" id="portfolioCount">در حال بارگذاری…</span></div>
   <div class="studio-card-grid portfolio-grid" id="portfolioGrid"><div class="panel">در حال دریافت پروژه‌ها…</div></div>
 </section>
 
 <section class="studio-section" id="tools">
-  <div class="section-title"><span class="section-index">۰۵</span><h2>ابزارها</h2></div>
+  <div class="section-title"><span class="section-index">۰۵</span><h2><span class="sec-icon si-tools" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 7 7 14l-2 3 3-2 7-7"/><path d="m13 6 2-2 3 3-2 2"/><path d="M5 19h6"/></svg></span>ابزارها</h2></div>
   <div class="studio-card-grid">
     <article class="studio-card tool-card">
       <h3>ساخت رمز عبور</h3><p>رمز تصادفی با طول دلخواه.</p>
@@ -113,7 +125,7 @@
 </section>
 
 <section class="studio-section" id="ai">
-  <div class="section-title"><span class="section-index">۰۶</span><h2>دستیار گفتگو</h2></div>
+  <div class="section-title"><span class="section-index">۰۶</span><h2><span class="sec-icon si-ai" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 10h8M8 14h5"/><path d="M6 18 3.8 20V7a3 3 0 0 1 3-3h10.4a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H6Z"/></svg></span>دستیار گفتگو</h2></div>
   <div class="ai-chat-panel" data-feature="ai_chat">
     <div class="locked-controls">
       <div class="ai-chat-head"><div><h3>گفتگو و نوشتن متن</h3><p>با مدل رایگان OpenRouter؛ تاریخچه گفتگوها در همین مرورگر نگه داشته می‌شود.</p></div><button type="button" class="ai-clear-btn" id="aiNewChat">گفتگوی جدید</button></div>
@@ -142,24 +154,24 @@
 </section>
 
 <section class="studio-section" id="blog">
-  <div class="section-title"><div><span class="section-index">۰۷</span><h2>وبلاگ</h2></div><span class="quiet-count" id="blogCount">در حال بارگذاری…</span></div>
+  <div class="section-title"><div><span class="section-index">۰۷</span><h2><span class="sec-icon si-blog" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 4h9l3 3v13H6z"/><path d="M15 4v3h3M9 12h6M9 16h6"/></svg></span>وبلاگ</h2></div><span class="quiet-count" id="blogCount">در حال بارگذاری…</span></div>
   <div class="blog-toolbar"><input id="blogSearch" type="search" placeholder="جست‌وجو در مطالب" aria-label="جست‌وجو در مطالب"><select id="blogCategory" aria-label="فیلتر دسته‌بندی"><option value="">همه دسته‌بندی‌ها</option></select></div>
   <div class="studio-card-grid blog-grid" id="blogGrid"><div class="panel">در حال دریافت مطالب…</div></div>
 </section>
 
 <section class="studio-section" id="downloads">
-  <div class="section-title"><div><span class="section-index">۰۸</span><h2>دانلودها</h2></div><span class="quiet-count" id="downloadCount">در حال بارگذاری…</span></div>
+  <div class="section-title"><div><span class="section-index">۰۸</span><h2><span class="sec-icon si-downloads" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 4v10"/><path d="m8 10 4 4 4-4"/><path d="M5 19h14"/></svg></span>دانلودها</h2></div><span class="quiet-count" id="downloadCount">در حال بارگذاری…</span></div>
   <div class="studio-card-grid download-grid" id="downloadsGrid"><div class="panel">در حال دریافت فایل‌ها…</div></div>
 </section>
 
 <section class="studio-section" id="status">
-  <div class="section-title"><div><span class="section-index">۰۹</span><h2>وضعیت ربات‌ها</h2></div><button class="studio-btn ghost" id="refreshStatus">بروزرسانی</button></div>
+  <div class="section-title"><div><span class="section-index">۰۹</span><h2><span class="sec-icon si-status" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 13h3l2 5 4-12 2 7h5"/></svg></span>وضعیت ربات‌ها</h2></div><button class="studio-btn ghost" id="refreshStatus">بروزرسانی</button></div>
   <div id="statusList" class="status-list"><div class="panel">در حال خواندن وضعیت…</div></div>
   <p class="fine-print">وضعیت هر ربات یا توسط من تعیین می‌شود یا از روی پاسخ لینک ثبت‌شده خوانده می‌شود. اگر سرور نتواند لینک را بررسی کند، وضعیت به‌جای حدس زدن، «لینک ثبت‌شده» نمایش داده می‌شود.</p>
 </section>
 
 <section class="studio-section" id="games" data-feature="games">
-  <div class="section-title"><span class="section-index">۱۰</span><h2>بازی‌های کوتاه</h2></div>
+  <div class="section-title"><span class="section-index">۱۰</span><h2><span class="sec-icon si-games" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M7 9h4M9 7v4"/><path d="M6 8.5 4.5 10A4 4 0 0 0 7 17l1.5-1.5h7L17 17a4 4 0 0 0 2.5-7L18 8.5A2 2 0 0 0 16.6 8H7.4A2 2 0 0 0 6 8.5Z"/><path d="M15 11h.01M17.5 13h.01"/></svg></span>بازی‌های کوتاه</h2></div>
   <div class="locked-controls studio-card-grid">
     <article class="studio-card game-card"><h3>حدس عدد</h3><p>عددی بین ۱ تا ۲۰ را پیدا کن.</p><input id="guessInput" type="number" min="1" max="20" placeholder="حدس تو"><button class="studio-btn primary" id="guessButton">ثبت حدس</button><output id="guessResult" class="tool-output"></output><button class="text-action" id="resetGuess">بازی دوباره</button></article>
     <article class="studio-card game-card"><h3>سنگ، کاغذ، قیچی</h3><p>یک گزینه انتخاب کن.</p><div class="tool-row"><button class="studio-btn ghost" data-rps="سنگ">سنگ</button><button class="studio-btn ghost" data-rps="کاغذ">کاغذ</button><button class="studio-btn ghost" data-rps="قیچی">قیچی</button></div><output id="rpsResult" class="tool-output"></output></article>
@@ -170,34 +182,34 @@
 </section>
 
 <section class="studio-section" id="stats">
-  <div class="section-title"><span class="section-index">۱۱</span><h2>آمار سایت</h2></div>
+  <div class="section-title"><span class="section-index">۱۱</span><h2><span class="sec-icon si-stats" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 19V9M10 19V5M15 19v-7M20 19v-11"/></svg></span>آمار سایت</h2></div>
   <div class="stats-grid"><div class="stat-box"><b id="statBots">—</b><span>ربات ثبت‌شده</span></div><div class="stat-box"><b id="statProjects">—</b><span>پروژه</span></div><div class="stat-box"><b id="statVisits">—</b><span>بازدید صفحه اصلی</span></div><div class="stat-box"><b id="statMessages">—</b><span>پیام دریافتی</span></div><div class="stat-box"><b id="statBlog">—</b><span>مطلب منتشرشده</span></div></div>
   <p class="fine-print">این اعداد از داده‌های ثبت‌شده در همین سایت خوانده می‌شوند.</p>
 </section>
 
 <section class="studio-section" id="contact" data-feature="contact">
-  <div class="section-title"><span class="section-index">۱۲</span><h2>ارتباط با محمد</h2></div>
+  <div class="section-title"><span class="section-index">۱۲</span><h2><span class="sec-icon si-contact" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7l8 6 8-6"/><rect x="4" y="6" width="16" height="12" rx="2"/></svg></span>ارتباط با محمد</h2></div>
   <form class="panel studio-form locked-controls" id="contactForm"><label>نام<input name="name" required maxlength="80" placeholder="نام شما"></label><label>موضوع<select name="kind"><option>پیام</option><option>پیشنهاد</option><option>انتقاد</option><option>گزارش مشکل</option></select></label><label>متن پیام<textarea name="message" required maxlength="3000" placeholder="پیامت را بنویس"></textarea></label><button class="studio-btn primary">ارسال پیام</button><output class="form-result" id="contactResult"></output><p class="fine-print">پیام‌ها در پایگاه داده سایت ذخیره می‌شوند و فقط در پنل مدیریت دیده می‌شوند.</p></form>
 </section>
 
 <section class="studio-section" id="ideas" data-feature="suggestions">
-  <div class="section-title"><span class="section-index">۱۳</span><h2>پیشنهادها</h2></div>
+  <div class="section-title"><span class="section-index">۱۳</span><h2><span class="sec-icon si-ideas" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.8.6 1.2 1.2 1.5 2.1h4c.3-.9.7-1.5 1.5-2.1A6 6 0 0 0 12 3Z"/></svg></span>پیشنهادها</h2></div>
   <form class="panel studio-form locked-controls" id="ideaForm"><label>عنوان پیشنهاد<input name="title" required maxlength="100" placeholder="چه امکانی اضافه شود"></label><label>توضیحات<textarea name="description" maxlength="1000" placeholder="جزئیات پیشنهاد"></textarea></label><button class="studio-btn primary">ثبت پیشنهاد</button><output class="form-result" id="ideaResult"></output></form>
   <div id="ideasList" class="idea-list"></div>
 </section>
 
 <section class="studio-section" id="awards">
-  <div class="section-title"><span class="section-index">۱۴</span><h2>دستاوردها</h2></div>
+  <div class="section-title"><span class="section-index">۱۴</span><h2><span class="sec-icon si-awards" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m8 4 1 3h6l1-3"/><path d="M7 7h10l-1.5 9h-7z"/><path d="m9 16-.8 3h7.6L15 16"/></svg></span>دستاوردها</h2></div>
   <div class="timeline awards-list" id="awardsList"><div class="panel">در حال دریافت دستاوردها…</div></div>
 </section>
 
 <section class="studio-section" id="updates">
-  <div class="section-title"><span class="section-index">۱۵</span><h2>تغییرات اخیر</h2></div>
+  <div class="section-title"><span class="section-index">۱۵</span><h2><span class="sec-icon si-updates" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 7v5l3 2"/><circle cx="12" cy="12" r="8"/></svg></span>تغییرات اخیر</h2></div>
   <div class="timeline"><div><b>۲۲ دسامبر ۲۰۲۶</b><p>بخش مدیریت و مجوزها جدا شد، وضعیت ربات‌ها بازنگری شد و چهره سایت یکدست‌تر شد.</p></div><div><b>۲۱ دسامبر ۲۰۲۶</b><p>ابزار تبدیل متن و فایل به لینک، بازی‌های تاس و شیر یا خط، و مطالب تازه وبلاگ اضافه شد.</p></div><div><b>نوامبر ۲۰۲۶</b><p>معرفی ربات‌های بازی، قیمت دلار، ساعت، فال حافظ و تخمین سن در کنار ابزارهای آنلاین.</p></div></div>
 </section>
 
 <section class="studio-section" id="faq">
-  <div class="section-title"><span class="section-index">۱۶</span><h2>پرسش‌های رایج</h2></div>
+  <div class="section-title"><span class="section-index">۱۶</span><h2><span class="sec-icon si-faq" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><path d="M9.5 9a2.7 2.7 0 0 1 5.1 1c0 1.8-2.1 2.2-2.1 3.8"/><path d="M12 16h.01"/></svg></span>پرسش‌های رایج</h2></div>
   <div class="faq-list">
     <details><summary>چطور از ربات‌ها استفاده کنم؟</summary><p>روی کارت ربات موردنظر بزن تا صفحه آن در تلگرام باز شود.</p></details>
     <details><summary>چرا برخی بخش‌ها بسته هستند؟</summary><p>دسترسی به فرم‌ها و ابزارهایی که داده ذخیره می‌کنند، توسط مدیریت تعیین می‌شود. برای درخواست دسترسی، در تلگرام پیام بده.</p></details>
@@ -214,4 +226,4 @@
 
 <footer class="studio-footer"><span>محمد استودیو · نگهداری و توسعه توسط محمد</span><a href="https://t.me/mohammad52766" target="_blank" rel="noopener">تلگرام</a><a href="/admin" class="footer-admin">مدیریت</a></footer>
 </main></div></div>
-<script src="script.js?v=studio20261222human"></script></body></html>
+<script src="script.js?v=studio20261224boot1"></script></body></html>

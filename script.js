@@ -1,5 +1,7 @@
 document.addEventListener("DOMContentLoaded",()=>{
 "use strict";
+const boot=$("#bootScreen"); if(boot){ setTimeout(()=>boot.classList.add("is-done"), 1700); setTimeout(()=>boot.remove(), 2350); }
+
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const sidebar=$("#sidebar"),scrim=$("#sidebarScrim");
 function closeNav(){sidebar?.classList.remove("open");scrim?.classList.remove("show")}
