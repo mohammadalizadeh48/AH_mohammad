@@ -1,6 +1,6 @@
 document.addEventListener("DOMContentLoaded",()=>{
 "use strict";
-const boot=$("#bootScreen"); if(boot){ setTimeout(()=>boot.classList.add("is-done"), 3000); setTimeout(()=>boot.remove(), 3550); }
+
 
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const sidebar=$("#sidebar"),scrim=$("#sidebarScrim");

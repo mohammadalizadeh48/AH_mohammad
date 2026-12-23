@@ -5,8 +5,9 @@
 <title>محمد استودیو</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=studio20261224boot3s"><link rel="stylesheet" href="studio.css?v=studio20261224boot3s">
+<link rel="stylesheet" href="style.css?v=studio20261224bootfix2"><link rel="stylesheet" href="studio.css?v=studio20261224bootfix2">
 </head><body class="studio-body">
+<noscript><style>#bootScreen{display:none!important}</style></noscript>
 <div class="boot-screen" id="bootScreen" aria-hidden="true">
   <div class="boot-orb">
     <div class="boot-orb-inner">
@@ -19,6 +20,16 @@
   <div class="boot-name">محمد استودیو</div>
   <div class="boot-bar"><span></span></div>
 </div>
+<script>
+(function(){
+  var b=document.getElementById('bootScreen');
+  if(!b) return;
+  function hide(){ if(!b) return; b.classList.add('is-done'); setTimeout(function(){ if(b&&b.parentNode){ b.parentNode.removeChild(b); } b=null; }, 500); }
+  setTimeout(hide, 3000);
+  b.addEventListener('click', hide, {once:true});
+  window.addEventListener('load', function(){ setTimeout(hide, 3000); });
+})();
+</script>
 <div class="studio-shell">
 <aside class="sidebar" id="sidebar">
   <a class="side-brand" href="#home"><span class="brand-dot" aria-hidden="true"></span><span class="brand-name">محمد استودیو</span></a>
@@ -226,4 +237,4 @@
 
 <footer class="studio-footer"><span>محمد استودیو · نگهداری و توسعه توسط محمد</span><a href="https://t.me/mohammad52766" target="_blank" rel="noopener">تلگرام</a><a href="/admin" class="footer-admin">مدیریت</a></footer>
 </main></div></div>
-<script src="script.js?v=studio20261224boot3s"></script></body></html>
+<script src="script.js?v=studio20261224bootfix2"></script></body></html>
