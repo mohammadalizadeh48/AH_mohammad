@@ -9,10 +9,14 @@ $$(".side-link").forEach(a=>a.addEventListener("click",closeNav));
 $("#year").textContent=new Date().getFullYear();
 const sections=$$(".studio-section[id]"),links=$$(".side-link");
 if("IntersectionObserver"in window){const io=new IntersectionObserver(entries=>entries.forEach(e=>{if(e.isIntersecting)links.forEach(a=>a.classList.toggle("active",a.hash==="#"+e.target.id))}),{rootMargin:"-25% 0px -65% 0px"});sections.forEach(s=>io.observe(s))}
-function message(out,text,ok=true){if(out){out.textContent=text;out.style.color=ok?"#7fffc4":"#ff9cae"}}
+function message(out,text,ok=true){if(out){out.textContent=text;out.classList.toggle("is-error",!ok);out.classList.toggle("is-ok",ok)}}
 async function api(url,options={}){const r=await fetch(url,{...options,headers:{"Content-Type":"application/json",...(options.headers||{})}});const data=await r.json().catch(()=>({}));if(!r.ok)throw new Error(data.error||"در ارتباط با سرور مشکلی پیش آمد.");return data}
-async function loadSite(){try{const d=await api("/api/site");applyContact(d.contact);const grid=$("#projectGrid");grid.replaceChildren();(d.projects||[]).forEach(p=>{const u=p.url||"",title=p.title||"ربات تلگرام";const type=u.includes("mohammad123alizadeh_bot")?"war":u.includes("mohammad12543778alizadeh_bot")?"dollar":u.includes("mohammad125437178alizadeh_bot")?"time":u.includes("mohammad127437178alizadeh_bot")?"hafez":u.includes("mohammad12543alizadeh_bot")?"age":title.includes("حافظ")?"hafez":title.includes("سن")?"age":title.includes("ساعت")?"time":title.includes("دلار")?"dollar":"war";const a=document.createElement("a");a.className="studio-card project-card";a.href=u;a.target="_blank";a.rel="noopener";const art=document.createElement("div");art.className="project-art";const img=document.createElement("img");img.className="project-cover";img.src="/images/bots/"+type+".svg?v=studio20261110";img.alt="تصویر "+title;img.onerror=()=>img.remove();art.append(img);const info=document.createElement("div");info.className="project-info";const desc=document.createElement("div");const h=document.createElement("h3");h.textContent=title;const pdesc=document.createElement("p");pdesc.textContent=p.description||"";desc.append(h,pdesc);const arrow=document.createElement("span");arrow.className="project-arrow";arrow.textContent="↗";info.append(desc,arrow);const tags=document.createElement("div");tags.className="project-tags";tags.innerHTML="<span>ربات تلگرام</span>";a.append(art,info,tags);grid.append(a)});$("#projectCount").textContent=(d.projects||[]).length+" ربات ثبت‌شده";}catch(e){$("#projectCount").textContent="دریافت اطلاعات ناموفق"}}
-async function loadPortfolio(){const box=$("#portfolioGrid"),count=$("#portfolioCount");try{const d=await api("/api/site");const rows=Array.isArray(d.portfolio)?d.portfolio:[];box.replaceChildren();count.textContent=rows.length.toLocaleString("fa-IR")+" پروژه";if(!rows.length){const empty=document.createElement("div");empty.className="glass-panel portfolio-empty";empty.textContent="هنوز پروژه‌ای ثبت نشده است. پروژه‌های جدید به‌زودی در این بخش معرفی می‌شوند.";box.append(empty);return}rows.forEach(item=>{const card=document.createElement("article");card.className="studio-card portfolio-card";const art=document.createElement("div");art.className="portfolio-art";if(item.image){const img=document.createElement("img");img.src=item.image;img.alt="تصویر "+(item.title||"پروژه");img.loading="lazy";img.onerror=()=>{img.remove();art.classList.add("portfolio-art-empty")};art.append(img)}else{art.classList.add("portfolio-art-empty");const mark=document.createElement("span");mark.textContent="✦";art.append(mark)}const body=document.createElement("div");body.className="portfolio-body";const category=document.createElement("span");category.className="soft-tag";category.textContent=item.category||"پروژه";const title=document.createElement("h3");title.textContent=item.title||"پروژه بدون عنوان";const desc=document.createElement("p");desc.textContent=item.description||"توضیحی برای این پروژه ثبت نشده است.";body.append(category,title,desc);card.append(art,body);if(item.url){const link=document.createElement("a");link.className="portfolio-link";link.href=item.url;link.target="_blank";link.rel="noopener noreferrer";link.textContent="مشاهده پروژه ↗";card.append(link)}box.append(card)})}catch(e){box.replaceChildren();count.textContent="خطا در دریافت";const error=document.createElement("div");error.className="glass-panel";error.textContent="بارگذاری پروژه‌ها انجام نشد. لطفاً بعداً دوباره تلاش کن.";box.append(error)}}
+async function loadSite(){try{const d=await api("/api/site");applyContact(d.contact);const grid=$("#projectGrid");grid.replaceChildren();(d.projects||[]).forEach(p=>{const u=p.url||"",title=p.title||"ربات تلگرام";const type=u.includes("mohammad123alizadeh_bot")?"war":u.includes("mohammad12543778alizadeh_bot")?"dollar":u.includes("mohammad125437178alizadeh_bot")?"time":u.includes("mohammad127437178alizadeh_bot")?"hafez":u.includes("mohammad12543alizadeh_bot")?"age":title.includes("حافظ")?"hafez":title.includes("سن")?"age":title.includes("ساعت")?"time":title.includes("دلار")?"dollar":"war";const a=document.createElement("a");a.className="studio-card project-card";a.href=u;a.target="_blank";a.rel="noopener";const art=document.createElement("div");art.className="project-art";const img=document.createElement("img");img.className="project-cover";img.src="/images/bots/"+type+".svg?v=studio20261110";img.alt="تصویر "+title;img.onerror=()=>img.remove();art.append(img);const info=document.createElement("div");info.className="project-info";const desc=document.createElement("div");const h=document.createElement("h3");h.textContent=title;const pdesc=document.createElement("p");pdesc.textContent=p.description||"";desc.append(h,pdesc);const arrow=document.createElement("span");arrow.className="project-arrow";arrow.textContent="↗";info.append(desc,arrow);const tags=document.createElement("div");tags.className="project-tags";tags.innerHTML="<span>ربات تلگرام</span>";a.append(art,info,tags);grid.append(a)});const bots=d.projects||[];$("#projectCount").textContent=bots.length.toLocaleString("fa-IR")+" ربات ثبت‌شده";
+const heroIndex=$("#heroIndex"),heroCount=$("#heroBotCount");
+if(heroCount)heroCount.textContent=bots.length.toLocaleString("fa-IR");
+if(heroIndex){heroIndex.replaceChildren();bots.forEach((p,i)=>{const li=document.createElement("li");const name=document.createElement("span");name.textContent=p.title||"ربات تلگرام";const num=document.createElement("span");num.textContent=(i+1).toLocaleString("fa-IR");li.append(name,num);heroIndex.append(li)});if(!bots.length){const li=document.createElement("li");li.textContent="رباتی ثبت نشده است.";heroIndex.append(li)}}
+}catch(e){$("#projectCount").textContent="دریافت اطلاعات ناموفق"}}
+async function loadPortfolio(){const box=$("#portfolioGrid"),count=$("#portfolioCount");try{const d=await api("/api/site");const rows=Array.isArray(d.portfolio)?d.portfolio:[];box.replaceChildren();count.textContent=rows.length.toLocaleString("fa-IR")+" پروژه";if(!rows.length){const empty=document.createElement("div");empty.className="glass-panel portfolio-empty";empty.textContent="هنوز پروژه‌ای ثبت نشده است.";box.append(empty);return}rows.forEach(item=>{const card=document.createElement("article");card.className="studio-card portfolio-card";const art=document.createElement("div");art.className="portfolio-art";if(item.image){const img=document.createElement("img");img.src=item.image;img.alt="تصویر "+(item.title||"پروژه");img.loading="lazy";img.onerror=()=>{img.remove();art.classList.add("portfolio-art-empty")};art.append(img)}else{art.classList.add("portfolio-art-empty")}const body=document.createElement("div");body.className="portfolio-body";const category=document.createElement("span");category.className="soft-tag";category.textContent=item.category||"پروژه";const title=document.createElement("h3");title.textContent=item.title||"پروژه بدون عنوان";const desc=document.createElement("p");desc.textContent=item.description||"توضیحی برای این پروژه ثبت نشده است.";body.append(category,title,desc);card.append(art,body);if(item.url){const link=document.createElement("a");link.className="portfolio-link";link.href=item.url;link.target="_blank";link.rel="noopener noreferrer";link.textContent="مشاهده پروژه";card.append(link)}box.append(card)})}catch(e){box.replaceChildren();count.textContent="خطا در دریافت";const error=document.createElement("div");error.className="glass-panel";error.textContent="بارگذاری پروژه‌ها انجام نشد. لطفاً بعداً دوباره تلاش کن.";box.append(error)}}
 
 let blogPosts = [];
 function renderBlogPosts(){
@@ -20,14 +24,14 @@ function renderBlogPosts(){
  const category=$("#blogCategory")?.value||"";
  const rows=blogPosts.filter(p=>(!category||p.category===category)&&(!query||[p.title,p.excerpt,p.category].join(" ").toLocaleLowerCase("fa").includes(query)));
  box.replaceChildren();count.textContent=blogPosts.length.toLocaleString("fa-IR")+" مطلب منتشرشده";
- if(!rows.length){const empty=document.createElement("div");empty.className="glass-panel blog-empty";empty.textContent=blogPosts.length?"مطلبی با این جست‌وجو پیدا نشد.":"هنوز مطلبی منتشر نشده است. مطالب تازه پس از آماده‌سازی در این بخش قرار می‌گیرند.";box.append(empty);return}
+ if(!rows.length){const empty=document.createElement("div");empty.className="glass-panel blog-empty";empty.textContent=blogPosts.length?"مطلبی با این جست‌وجو پیدا نشد.":"هنوز مطلبی منتشر نشده است.";box.append(empty);return}
  rows.forEach(post=>{
   const card=document.createElement("article");card.className="studio-card blog-card";
   const tag=document.createElement("span");tag.className="soft-tag";tag.textContent=post.category||"مطالب";
   const title=document.createElement("h3");title.textContent=post.title;
   const excerpt=document.createElement("p");excerpt.textContent=post.excerpt||"";
   const meta=document.createElement("small");meta.className="blog-date";meta.textContent=post.published_at?new Date(post.published_at).toLocaleDateString("fa-IR"):"";
-  const link=document.createElement("a");link.className="blog-read";link.href="/blog/"+encodeURIComponent(post.id);link.textContent="مطالعه مطلب ←";
+  const link=document.createElement("a");link.className="blog-read";link.href="/blog/"+encodeURIComponent(post.id);link.textContent="خواندن مطلب";
   card.append(tag,title,excerpt,meta,link);box.append(card);
  });
 }
@@ -43,11 +47,11 @@ async function loadBlog(){
 $("#blogSearch")?.addEventListener("input",renderBlogPosts);
 $("#blogCategory")?.addEventListener("change",renderBlogPosts);
 
-async function loadDownloads(){const box=$("#downloadsGrid"),count=$("#downloadCount");if(!box)return;try{const d=await api("/api/site");const rows=(Array.isArray(d.downloads)?d.downloads:[]).filter(x=>x&&x.url);box.replaceChildren();if(count)count.textContent=rows.length.toLocaleString("fa-IR")+" فایل";if(!rows.length){const empty=document.createElement("div");empty.className="glass-panel";empty.textContent="در حال حاضر فایل عمومی برای دانلود ثبت نشده است.";box.append(empty);return;}rows.forEach(item=>{const card=document.createElement("article");card.className="studio-card download-card";const icon=document.createElement("div");icon.className="feature-icon";icon.textContent=item.type==="ZIP"?"⇩":item.type==="لینک"?"↗":"◈";const h=document.createElement("h3");h.textContent=item.title||"فایل";const p=document.createElement("p");p.textContent=item.description||"";const meta=document.createElement("div");meta.className="download-meta";const tag=document.createElement("span");tag.className="soft-tag";tag.textContent=[item.type,item.size].filter(Boolean).join(" · ")||"فایل";meta.append(tag);const a=document.createElement("a");a.className="studio-btn primary download-btn";a.href=item.url;a.target=item.url.startsWith("http")?"_blank":"_self";if(a.target==="_blank")a.rel="noopener";a.textContent=item.type==="لینک"?"مشاهده ↗":"دانلود ⇩";card.append(icon,h,p,meta,a);box.append(card);});}catch(e){box.replaceChildren();if(count)count.textContent="خطا";const err=document.createElement("div");err.className="glass-panel";err.textContent="بارگذاری فایل‌ها انجام نشد.";box.append(err);}}
+async function loadDownloads(){const box=$("#downloadsGrid"),count=$("#downloadCount");if(!box)return;try{const d=await api("/api/site");const rows=(Array.isArray(d.downloads)?d.downloads:[]).filter(x=>x&&x.url);box.replaceChildren();if(count)count.textContent=rows.length.toLocaleString("fa-IR")+" فایل";if(!rows.length){const empty=document.createElement("div");empty.className="glass-panel";empty.textContent="در حال حاضر فایل عمومی برای دانلود ثبت نشده است.";box.append(empty);return;}rows.forEach(item=>{const card=document.createElement("article");card.className="studio-card download-card";const h=document.createElement("h3");h.textContent=item.title||"فایل";const p=document.createElement("p");p.textContent=item.description||"";const meta=document.createElement("div");meta.className="download-meta";const tag=document.createElement("span");tag.className="soft-tag";tag.textContent=[item.type,item.size].filter(Boolean).join(" · ")||"فایل";meta.append(tag);const a=document.createElement("a");a.className="studio-btn primary download-btn";a.href=item.url;a.target=item.url.startsWith("http")?"_blank":"_self";if(a.target==="_blank")a.rel="noopener";a.textContent=item.type==="لینک"?"مشاهده":"دانلود";card.append(h,p,meta,a);box.append(card);});}catch(e){box.replaceChildren();if(count)count.textContent="خطا";const err=document.createElement("div");err.className="glass-panel";err.textContent="بارگذاری فایل‌ها انجام نشد.";box.append(err);}}
 async function loadAwards(){const box=$("#awardsList");if(!box)return;try{const d=await api("/api/site");const rows=Array.isArray(d.awards)?d.awards:[];box.replaceChildren();if(!rows.length){const empty=document.createElement("div");empty.className="glass-panel";empty.textContent="هنوز دستاوردی ثبت نشده است.";box.append(empty);return;}rows.forEach(item=>{const row=document.createElement("div");row.className="award-item";const b=document.createElement("b");b.textContent=item.title||"دستاورد";const p=document.createElement("p");p.textContent=item.description||"";const s=document.createElement("small");s.textContent=item.date||"";row.append(b,p,s);box.append(row);});}catch(e){box.replaceChildren();const err=document.createElement("div");err.className="glass-panel";err.textContent="بارگذاری دستاوردها انجام نشد.";box.append(err);}}
 function applyContact(contact){if(!contact) return; $$("#premiumContact, .top-contact, .side-bottom a[href*='t.me'], .studio-footer a[href*='t.me']").forEach(a=>{a.href=contact;});}
 async function loadStats(){try{const d=await api("/api/stats");$("#statBots").textContent=(d.bots??0).toLocaleString("fa-IR");$("#statVisits").textContent=Number(d.visits||0).toLocaleString("fa-IR");$("#statProjects").textContent=(d.projects??0).toLocaleString("fa-IR");$("#statMessages").textContent=Number(d.messages||0).toLocaleString("fa-IR");$("#statBlog").textContent=Number(d.blogPosts||0).toLocaleString("fa-IR");}catch(e){console.warn("stats load failed",e)}}
-async function loadStatus(){const box=$("#statusList");try{const rows=await api("/api/status");box.replaceChildren();(rows||[]).forEach(x=>{const card=document.createElement("article");const state=x.status==="online"?"online":(x.status==="offline"?"offline":"unknown");card.className="studio-card status-card status-"+state;const top=document.createElement("div");top.className="status-top";const h=document.createElement("h3");h.textContent=x.name;const badge=document.createElement("span");badge.className="status-badge is-"+state;badge.textContent=x.label||"نامشخص";top.append(h,badge);const p=document.createElement("p");p.textContent=x.note || (x.url ? "لینک سرویس ثبت شده است." : "");card.append(top,p);if(x.url){const a=document.createElement("a");a.className="text-action";a.href=x.url;a.target="_blank";a.rel="noopener";a.textContent="باز کردن ↗";card.append(a);}box.append(card)});if(!rows.length){const empty=document.createElement("div");empty.className="glass-panel";empty.textContent="سرویسی ثبت نشده است.";box.append(empty);} }catch(e){box.replaceChildren();const err=document.createElement("div");err.className="glass-panel";err.textContent="دریافت وضعیت ممکن نشد.";box.append(err);}}
+async function loadStatus(){const box=$("#statusList");try{const rows=await api("/api/status");box.replaceChildren();(rows||[]).forEach(x=>{const card=document.createElement("article");const state=["online","offline","maintenance","registered"].includes(x.status)?x.status:"registered";card.className="studio-card status-card status-"+state;const top=document.createElement("div");top.className="status-top";const h=document.createElement("h3");h.textContent=x.name;const badge=document.createElement("span");badge.className="status-badge is-"+state;badge.textContent=x.label||"ثبت‌شده";top.append(h,badge);const p=document.createElement("p");p.textContent=x.note||"";card.append(top,p);if(x.url){const a=document.createElement("a");a.className="text-action";a.href=x.url;a.target="_blank";a.rel="noopener";a.textContent="باز کردن در تلگرام";card.append(a);}box.append(card)});if(!rows.length){const empty=document.createElement("div");empty.className="glass-panel";empty.textContent="سرویسی ثبت نشده است.";box.append(empty);} }catch(e){box.replaceChildren();const err=document.createElement("div");err.className="glass-panel";err.textContent="دریافت وضعیت ممکن نشد.";box.append(err);}}
 $("#refreshStatus")?.addEventListener("click",loadStatus);
 $("#makePassword")?.addEventListener("click",()=>{const n=Math.max(8,Math.min(64,Number($("#passwordLength").value)||16));const chars="ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%&*_-";const bytes=new Uint32Array(n);crypto.getRandomValues(bytes);let s="";for(let i=0;i<n;i++)s+=chars[bytes[i]%chars.length];$("#passwordOutput").textContent=s});
 $$("[data-copy]").forEach(b=>b.addEventListener("click",async()=>{const t=$("#"+b.dataset.copy).textContent;if(!t)return;try{await navigator.clipboard.writeText(t);b.textContent="کپی شد";setTimeout(()=>b.textContent="کپی رمز",1200)}catch{message($("#passwordOutput"),"امکان کپی خودکار نیست؛ متن را دستی انتخاب کن.",false)}}));
@@ -131,7 +135,7 @@ function addAiMessage(role, text) {
   item.className = "ai-message " + (role === "user" ? "ai-user-message" : "ai-assistant-message");
   const label = document.createElement("span");
   label.className = "ai-message-label";
-  label.textContent = role === "user" ? "شما" : "دستیار هوشمند";
+  label.textContent = role === "user" ? "شما" : "دستیار";
   const body = document.createElement("p");
   body.textContent = text;
   item.append(label, body);
@@ -195,6 +199,8 @@ async function loadAiModels() {
     aiModelSelect.value = aiSelectedModel;
     localStorage.setItem(AI_MODEL_KEY, aiSelectedModel);
   } catch (error) {
+    // If chat is disabled by admin, skip silently.
+    if(String(error.message||"").includes("فعال نشده")) return;
     console.warn("AI model list could not be loaded", error);
   }
 }
@@ -306,8 +312,12 @@ $$("[data-ai-prompt]").forEach(button=>button.addEventListener("click",()=>{aiIn
 $("#aiNewChat")?.addEventListener("click",()=>{if(aiBusy)return;activeConversationId=null;aiMessages.length=0;aiMessagesBox.replaceChildren();aiWelcome.hidden=false;aiConversationSelect.value="";aiNotice.textContent="گفتگوی جدید شروع شد.";aiInput.value="";aiInput.focus();});
 $("#aiRenameChat")?.addEventListener("click",()=>{const conversation=activeAiConversation();if(!conversation){message(aiNotice,"ابتدا یک گفتگوی ذخیره‌شده را انتخاب کن.",false);return;}const title=window.prompt("نام جدید گفتگو را وارد کن:",conversation.title||"گفتگوی جدید");if(title&&title.trim()){conversation.title=title.trim().slice(0,60);conversation.updatedAt=new Date().toISOString();saveAiHistory(conversation);renderAiConversationList();}});
 $("#aiDeleteChat")?.addEventListener("click",async()=>{const conversation=activeAiConversation();if(!conversation){message(aiNotice,"ابتدا گفتگویی را برای حذف انتخاب کن.",false);return;}if(!window.confirm("این گفتگو و تاریخچه آن حذف شود؟"))return;try{await api("/api/ai/conversations/"+encodeURIComponent(conversation.id),{method:"DELETE"});aiConversations=aiConversations.filter(item=>item.id!==activeConversationId);activeConversationId=null;aiMessages.length=0;aiMessagesBox.replaceChildren();aiWelcome.hidden=false;aiNotice.textContent="گفتگو حذف شد.";renderAiConversationList();}catch(error){message(aiNotice,error.message,false);}});
-loadAiModels();
-(async () => {
+async function initAi() {
+  try {
+    const p = await api("/api/permissions");
+    if (!p.features || !p.features.ai_chat) return;
+  } catch (_) { return; }
+  loadAiModels();
   try {
     const history = await api("/api/ai/conversations");
     aiConversations = Array.isArray(history.conversations) ? history.conversations : [];
@@ -340,7 +350,8 @@ loadAiModels();
   } catch (error) {
     message(aiNotice, "دریافت تاریخچه گفتگوها از سرور ممکن نشد: " + error.message, false);
   }
-})();
+}
+
 $("#shortenUrl")?.addEventListener("click",async()=>{const out=$("#shortUrlOutput");try{const d=await api("/api/shorten",{method:"POST",body:JSON.stringify({url:$("#longUrl").value.trim()})});out.textContent=d.url}catch(e){message(out,e.message,false)}});
 $("#toUpper")?.addEventListener("click",()=>$("#convertOutput").textContent=$("#convertInput").value.toUpperCase());
 $("#toLower")?.addEventListener("click",()=>$("#convertOutput").textContent=$("#convertInput").value.toLowerCase());
@@ -355,7 +366,7 @@ $("#makeShareLink")?.addEventListener("click",async()=>{
   if(title) fd.append("title",title);
   if(text) fd.append("text",text);
   if(file) fd.append("file",file);
-  out.textContent="در حال ساخت لینک...";
+  out.textContent="در حال ساخت لینک…";
   try{
     const r=await fetch("/api/share/create",{method:"POST",body:fd});
     const d=await r.json().catch(()=>({}));
@@ -369,19 +380,44 @@ $("#makeShareLink")?.addEventListener("click",async()=>{
   }catch(e){message(out,e.message,false);}
 });
 $("#contactForm")?.addEventListener("submit",async e=>{e.preventDefault();const form=new FormData(e.currentTarget);try{const d=await api("/api/contact",{method:"POST",body:JSON.stringify(Object.fromEntries(form))});message($("#contactResult"),d.message);e.currentTarget.reset()}catch(err){message($("#contactResult"),err.message,false)}});
-async function loadIdeas(){const box=$("#ideasList");try{const rows=await api("/api/suggestions");box.replaceChildren();rows.forEach(x=>{const item=document.createElement("div");item.className="glass-panel idea-item";const content=document.createElement("div");const h=document.createElement("h4");h.textContent=x.title;const p=document.createElement("p");p.textContent=x.description||"";content.append(h,p);const b=document.createElement("button");b.className="vote-btn";b.textContent="♡ "+Number(x.votes).toLocaleString("fa-IR");b.addEventListener("click",async()=>{try{await api("/api/suggestions/"+x.id+"/vote",{method:"POST",body:"{}"});loadIdeas()}catch(e){b.textContent=e.message}});item.append(content,b);box.append(item)});if(!rows.length)box.textContent="هنوز پیشنهادی ثبت نشده است."}catch{box.textContent="دریافت پیشنهادها ممکن نشد."}}
+async function loadIdeas(){const box=$("#ideasList");try{const rows=await api("/api/suggestions");box.replaceChildren();rows.forEach(x=>{const item=document.createElement("div");item.className="glass-panel idea-item";const content=document.createElement("div");const h=document.createElement("h4");h.textContent=x.title;const p=document.createElement("p");p.textContent=x.description||"";content.append(h,p);const b=document.createElement("button");b.className="vote-btn";b.textContent="رأی "+Number(x.votes).toLocaleString("fa-IR");b.addEventListener("click",async()=>{try{await api("/api/suggestions/"+x.id+"/vote",{method:"POST",body:"{}"});loadIdeas()}catch(e){b.textContent=e.message}});item.append(content,b);box.append(item)});if(!rows.length)box.textContent="هنوز پیشنهادی ثبت نشده است."}catch{box.textContent="دریافت پیشنهادها ممکن نشد."}}
 $("#ideaForm")?.addEventListener("submit",async e=>{e.preventDefault();const f=new FormData(e.currentTarget);try{const d=await api("/api/suggestions",{method:"POST",body:JSON.stringify(Object.fromEntries(f))});message($("#ideaResult"),d.message);e.currentTarget.reset();loadIdeas()}catch(err){message($("#ideaResult"),err.message,false)}});
 let target=Math.floor(Math.random()*20)+1,attempts=0;
 $("#guessButton")?.addEventListener("click",()=>{const n=Number($("#guessInput").value),out=$("#guessResult");if(n<1||n>20||!Number.isInteger(n)){message(out,"عدد بین ۱ تا ۲۰ وارد کن.",false);return}attempts++;message(out,n===target?"آفرین! درست حدس زدی؛ تعداد تلاش: "+attempts:n<target?"عدد بزرگ‌تری انتخاب کن.":"عدد کوچک‌تری انتخاب کن.");if(n===target)$("#guessButton").disabled=true});
 $("#resetGuess")?.addEventListener("click",()=>{target=Math.floor(Math.random()*20)+1;attempts=0;$("#guessInput").value="";$("#guessButton").disabled=false;$("#guessResult").textContent="بازی جدید شروع شد."});
-$$("[data-rps]").forEach(b=>b.addEventListener("click",()=>{const opts=["سنگ","کاغذ","قیچی"],computer=opts[Math.floor(Math.random()*3)],you=b.dataset.rps;const result=you===computer?"مساوی شد!":(you==="سنگ"&&computer==="قیچی")||(you==="کاغذ"&&computer==="سنگ")||(you==="قیچی"&&computer==="کاغذ")?"تو بردی!":"این بار کامپیوتر برد.";$("#rpsResult").textContent="تو: "+you+" | کامپیوتر: "+computer+" — "+result}));
-$("#rollDice")?.addEventListener("click",()=>{const n=Math.floor(Math.random()*6)+1;const faces={1:"⚀",2:"⚁",3:"⚂",4:"⚃",5:"⚄",6:"⚅"};$("#diceResult").textContent=(faces[n]||"🎲")+" عدد "+n.toLocaleString("fa-IR")+" آمد.";});
+$$("[data-rps]").forEach(b=>b.addEventListener("click",()=>{const opts=["سنگ","کاغذ","قیچی"],computer=opts[Math.floor(Math.random()*3)],you=b.dataset.rps;const result=you===computer?"مساوی شد!":(you==="سنگ"&&computer==="قیچی")||(you==="کاغذ"&&computer==="سنگ")||(you==="قیچی"&&computer==="کاغذ")?"تو بردی!":"این بار کامپیوتر برد.";$("#rpsResult").textContent="انتخاب شما: "+you+"، انتخاب کامپیوتر: "+computer+" — "+result}));
+$("#rollDice")?.addEventListener("click",()=>{const n=Math.floor(Math.random()*6)+1;const names={1:"یک",2:"دو",3:"سه",4:"چهار",5:"پنج",6:"شش"};$("#diceResult").textContent="عدد "+(names[n]||n.toLocaleString("fa-IR"))+" آمد.";});
 function flipCoin(choice){const result=Math.random()<0.5?"شیر":"خط";const win=result===choice?"بردی!":"باختی این دور."; $("#coinResult").textContent="انتخاب تو: "+choice+" | نتیجه: "+result+" — "+win;}
 $("#flipHeads")?.addEventListener("click",()=>flipCoin("شیر"));
 $("#flipTails")?.addEventListener("click",()=>flipCoin("خط"));
-const challenges=["۱۰ ثانیه سکوت کن 😄","یک جمله انگیزشی بگو.","یک ایده برای ربات جدید بگو.","یک ایموجی که حالت الانته بفرست.","یک هدف کوچیک برای امروز بنویس.","اسم یک آهنگ خوب بگو.","۳ تا چیز خوب امروز رو یادآوری کن.","یک پیام مثبت به یکی از دوستات بده."];
+const challenges=["۱۰ ثانیه بدون نگاه کردن به صفحه صبر کن","یک جمله انگیزشی بگو.","یک ایده برای ربات جدید بگو.","یک جمله کوتاه درباره حالت الان خودت بنویس.","یک هدف کوچک برای امروز بنویس.","اسم یک کتاب یا فیلم خوب بگو.","سه چیز کوچکی که امروز خوب بود را یادداشت کن.","یک پیام کوتاه و دوستانه به یکی از آشنایان بفرست."];
 $("#randomChallenge")?.addEventListener("click",()=>{$("#challengeResult").textContent=challenges[Math.floor(Math.random()*challenges.length)];});
-const saved=JSON.parse(localStorage.getItem("studioPrefs")||"{}");function applyPrefs(p){document.body.classList.toggle("theme-light",p.theme==="light");document.body.classList.toggle("accent-purple",p.accent==="purple");document.body.classList.toggle("accent-cyan",p.accent==="cyan");$("#themeSelect").value=p.theme||"dark";$("#accentSelect").value=p.accent||"blue"}applyPrefs(saved);
-$("#saveSettings")?.addEventListener("click",()=>{const p={theme:$("#themeSelect").value,accent:$("#accentSelect").value};localStorage.setItem("studioPrefs",JSON.stringify(p));applyPrefs(p);message($("#settingsResult"),"تنظیمات در همین مرورگر ذخیره شد.")});
-loadSite();loadPortfolio();loadBlog();loadDownloads();loadAwards();loadStats();loadStatus();loadIdeas();
+
+
+async function applyPermissions(){
+  let p=null;
+  try{p=await api("/api/permissions");}catch(e){return}
+  const features=(p&&p.features)||{};
+  $$("[data-feature]").forEach(el=>{
+    const key=el.dataset.feature;
+    const allowed=!!features[key];
+    el.classList.toggle("is-locked",!allowed);
+    if(!allowed){
+      let lock=el.querySelector(":scope > .feature-lock");
+      if(!lock){
+        lock=document.createElement("div");
+        lock.className="feature-lock";
+        lock.textContent="این بخش در حال حاضر برای بازدیدکنندگان فعال نیست.";
+        el.append(lock);
+      }
+    }else{
+      el.querySelectorAll(":scope > .feature-lock").forEach(n=>n.remove());
+    }
+  });
+  if(!features.suggestions){const box=$("#ideasList"); if(box) box.replaceChildren();}
+}
+
+loadSite();loadPortfolio();loadBlog();loadDownloads();loadAwards();loadStats();loadStatus();applyPermissions().then(()=>{const contact=$("#contactForm"); if(!contact?.closest("[data-feature]")?.classList.contains("is-locked")){} });
+initAi();
+api("/api/permissions").then(p=>{ if(p.features?.suggestions) loadIdeas(); else { const box=$("#ideasList"); if(box){box.replaceChildren(); const d=document.createElement("div"); d.className="glass-panel"; d.textContent="نمایش پیشنهادها برای بازدیدکنندگان فعال نیست."; box.append(d);} } }).catch(()=>loadIdeas());
 });

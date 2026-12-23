@@ -127,6 +127,13 @@ def db():
         mime TEXT,
         created_at TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS guest_access(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        label TEXT NOT NULL,
+        code TEXT NOT NULL UNIQUE,
+        permissions_json TEXT NOT NULL,
+        created_at TEXT NOT NULL
+    );
     """)
     cols=[r[1] for r in c.execute("PRAGMA table_info(shares)").fetchall()]
     if 'original_name' not in cols:
@@ -194,6 +201,62 @@ def visitor():
         session["visitor_id"] = secrets.token_urlsafe(32)
     return session["visitor_id"]
 
+PERMISSION_ITEMS = (
+    ("contact", "ارسال پیام", "فرم ارتباط با محمد"),
+    ("suggestions", "پیشنهاد و رأی", "ثبت پیشنهاد و رأی‌دادن به پیشنهادها"),
+    ("share", "ساخت لینک", "تبدیل متن یا فایل به لینک"),
+    ("shortlinks", "کوتاه‌کردن لینک", "ساخت لینک کوتاه"),
+    ("qr_upload", "QR از فایل", "بارگذاری عکس یا ویدیو برای ساخت QR"),
+    ("qr_decode", "خواندن QR", "خواندن محتوای تصویر QR"),
+    ("ai_chat", "دستیار گفتگو", "گفتگو با مدل رایگان و ذخیره تاریخچه"),
+    ("ai_image", "ساخت تصویر", "ساخت تصویر با مدل رایگان"),
+    ("games", "بازی‌ها", "بازی‌های داخل صفحه"),
+)
+PERMISSION_KEYS = tuple(key for key, _, _ in PERMISSION_ITEMS)
+DEFAULT_PERMISSIONS = {key: (key == "games") for key in PERMISSION_KEYS}
+
+def get_permissions():
+    out = dict(DEFAULT_PERMISSIONS)
+    try:
+        saved = load_data().get("permissions")
+        if isinstance(saved, dict):
+            for key in PERMISSION_KEYS:
+                if key in saved:
+                    out[key] = bool(saved[key])
+    except (OSError, ValueError):
+        pass
+    return out
+
+def guest_permissions():
+    raw = session.get("guest_permissions")
+    return set(raw) if isinstance(raw, list) else set()
+
+def can(flag):
+    if session.get("admin_ok"):
+        return True
+    if flag in guest_permissions():
+        return True
+    return bool(get_permissions().get(flag, False))
+
+def require_flag(flag):
+    def deco(fn):
+        from functools import wraps
+        @wraps(fn)
+        def wrapper(*args, **kwargs):
+            if not can(flag):
+                return jsonify(error="این قابلیت توسط مدیریت فعال نشده است."), 403
+            return fn(*args, **kwargs)
+        return wrapper
+    return deco
+
+@app.get("/api/permissions")
+def api_permissions():
+    return jsonify(
+        admin=bool(session.get("admin_ok")),
+        guest=sorted(guest_permissions()),
+        features={key: can(key) for key in PERMISSION_KEYS},
+    )
+
 @app.before_request
 def track():
     if request.endpoint=="home" and request.method=="GET":
@@ -225,24 +288,29 @@ def blog_article(post_id):
     if not row:
         abort(404)
     article = dict(row)
-    page = """<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8">
+    page = """<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{{ article.title }} | محمد استودیو</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-body{margin:0;background:#061020;color:#eef3ff;font-family:Tahoma,Arial;line-height:2}
-main{max-width:850px;margin:35px auto;padding:24px}
-article{background:#0a1b33;border:1px solid #24466c;border-radius:18px;padding:clamp(20px,5vw,42px)}
-a{color:#45d9ff;text-decoration:none}.tag{color:#45d9ff;font-size:13px}
-h1{line-height:1.6}.excerpt{color:#aebdd6;font-size:17px}
-.content{white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px}
-</style><main><p><a href="/#blog">← بازگشت به وبلاگ</a></p><article>
+:root{--paper:#f7f4ee;--surface:#fdfbf7;--ink:#1f1b16;--soft:#5e554a;--muted:#7b7266;--line:#ddd7ca;--accent:#95462c}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font-family:Vazirmatn,Tahoma,sans-serif;font-size:16px;line-height:1.9}
+main{max-width:760px;margin:0 auto;padding:32px 24px 64px}
+.back{font-size:13px;color:var(--soft);text-decoration:none}.back:hover{color:var(--accent)}
+article{margin-top:20px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:clamp(20px,4vw,44px)}
+.tag{font-size:12px;color:var(--muted)}h1{font-size:28px;line-height:1.45;font-weight:500;margin:10px 0 16px}
+.excerpt{color:var(--soft);font-size:16px;margin:0 0 20px;padding-bottom:20px;border-bottom:1px solid var(--line)}
+.content{white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px;color:var(--ink)}
+</style></head><body><main><a class="back" href="/#blog">بازگشت به وبلاگ</a><article>
 <div class="tag">{{ article.category }}</div><h1>{{ article.title }}</h1>
-<p class="excerpt">{{ article.excerpt }}</p><hr>
+<p class="excerpt">{{ article.excerpt }}</p>
 <div class="content">{{ article.content }}</div>
-</article></main></html>"""
+</article></main></body></html>"""
     return render_template_string(page, article=article)
 
 @app.get("/api/ai/conversations")
+@require_flag("ai_chat")
 def ai_list_conversations():
     owner = visitor()
     with db() as c:
@@ -265,6 +333,7 @@ def ai_list_conversations():
     return jsonify(conversations=result)
 
 @app.put("/api/ai/conversations/<conversation_id>")
+@require_flag("ai_chat")
 def ai_save_conversation(conversation_id):
     if not re.fullmatch(r"[A-Za-z0-9_-]{8,80}", conversation_id):
         return jsonify(error="شناسه گفتگو معتبر نیست."), 400
@@ -306,6 +375,7 @@ def ai_save_conversation(conversation_id):
     return jsonify(ok=True, updatedAt=updated)
 
 @app.delete("/api/ai/conversations/<conversation_id>")
+@require_flag("ai_chat")
 def ai_delete_conversation(conversation_id):
     owner = visitor()
     with db() as c:
@@ -315,6 +385,7 @@ def ai_delete_conversation(conversation_id):
     return jsonify(ok=True)
 
 @app.get("/api/ai/models")
+@require_flag("ai_chat")
 def ai_models():
     """Return only free OpenRouter models; never expose the API key."""
     models = [{"id": "openrouter/free", "name": "انتخاب خودکار مدل رایگان"}]
@@ -346,6 +417,7 @@ def ai_models():
 
 
 @app.post("/api/ai/chat")
+@require_flag("ai_chat")
 def ai_chat():
     api_key = os.environ.get("OPENROUTER_API_KEY", "").strip()
     if not api_key:
@@ -569,6 +641,7 @@ def ai_download_file(token, extension):
 
 
 @app.post("/api/ai/image")
+@require_flag("ai_image")
 def ai_generate_image():
     """Generate images only with the explicitly free OpenRouter image model."""
     api_key = os.environ.get("OPENROUTER_API_KEY", "").strip()
@@ -641,29 +714,43 @@ def stats():
         downloads=len(downloads)
     )
 
+STATUS_OVERRIDES = {
+    "active": ("online", "فعال", "وضعیت این ربات توسط مدیریت تأیید شده است."),
+    "down": ("offline", "در دسترس نیست", "این سرویس فعلاً توسط مدیریت غیرفعال اعلام شده است."),
+    "maintenance": ("maintenance", "در حال بروزرسانی", "کار بروزرسانی روی این ربات در جریان است."),
+}
+
 @app.get("/api/status")
 def status():
     items = []
     for p in load_data().get("projects", []):
         name = str(p.get("title") or "ربات").strip() or "ربات"
         url = str(p.get("url") or "").strip()
-        row = {"name": name, "url": url, "status": "unknown", "label": "نامشخص", "note": "بررسی مستقیم وضعیت API تلگرام در دسترس نیست."}
+        override = str(p.get("status") or "auto").strip()
+        if override in STATUS_OVERRIDES:
+            state, label, note = STATUS_OVERRIDES[override]
+            items.append({"name": name, "url": url, "status": state, "label": label, "note": note, "source": "admin"})
+            continue
+        row = {"name": name, "url": url, "status": "registered", "label": "لینک ثبت‌شده", "note": "لینک ربات در سایت ثبت است؛ بررسی زنده از سمت سرور در این شبکه ممکن نشد.", "source": "record"}
         if url.startswith(("https://", "http://")):
             try:
                 req = urllib.request.Request(url, headers={"User-Agent": "MohammadStudioStatus/1.0"}, method="GET")
-                with urllib.request.urlopen(req, timeout=6) as resp:
+                with urllib.request.urlopen(req, timeout=4) as resp:
                     code = getattr(resp, "status", 200)
                 if 200 <= int(code) < 400:
-                    row.update({"status": "online", "label": "در دسترس", "note": "لینک سرویس قابل دسترسی است."})
+                    row.update({"status": "online", "label": "فعال", "note": "لینک ربات در حال حاضر پاسخ می‌دهد.", "source": "check"})
                 else:
-                    row.update({"status": "offline", "label": "عدم دسترسی", "note": f"پاسخ ناموفق (کد {code})."})
+                    row.update({"status": "offline", "label": "پاسخ ناموفق", "note": f"سرور پاسخ {code} برگرداند.", "source": "check"})
+            except urllib.error.HTTPError as exc:
+                if exc.code in (404, 410):
+                    row.update({"status": "offline", "label": "لینک یافت نشد", "note": "آدرس ثبت‌شده ارتباطی به ربات ندارد.", "source": "check"})
             except Exception:
-                # For Telegram public pages/network limits, keep a non-fake unknown/offline signal.
-                row.update({"status": "unknown", "label": "نامشخص", "note": "عدم امکان بررسی خودکار در حال حاضر؛ لینک ثبت شده است."})
+                pass
         items.append(row)
     return jsonify(items)
 
 @app.post("/api/contact")
+@require_flag("contact")
 def contact():
     b=request.get_json(silent=True) or request.form
     name=str(b.get("name","")).strip()[:80]; kind=str(b.get("kind","پیام")).strip()[:40]; msg=str(b.get("message","")).strip()[:3000]
@@ -673,6 +760,8 @@ def contact():
 
 @app.route("/api/suggestions",methods=["GET","POST"])
 def suggestions():
+    if request.method=="POST" and not can("suggestions"):
+        return jsonify(error="این قابلیت توسط مدیریت فعال نشده است."),403
     if request.method=="POST":
         b=request.get_json(silent=True) or request.form
         title=str(b.get("title","")).strip()[:100]; desc=str(b.get("description","")).strip()[:1000]
@@ -683,6 +772,7 @@ def suggestions():
     return jsonify([dict(x) for x in rows])
 
 @app.post("/api/suggestions/<int:item_id>/vote")
+@require_flag("suggestions")
 def vote(item_id):
     with db() as c:
         if not c.execute("SELECT 1 FROM suggestions WHERE id=?",(item_id,)).fetchone(): return jsonify(error="پیشنهاد پیدا نشد."),404
@@ -692,6 +782,7 @@ def vote(item_id):
     return jsonify(ok=True)
 
 @app.post("/api/shorten")
+@require_flag("shortlinks")
 def shorten():
     b=request.get_json(silent=True) or {}; target=str(b.get("url","")).strip()
     if not (target.startswith("https://") or target.startswith("http://")): return jsonify(error="لینک معتبر با http یا https وارد کن."),400
@@ -720,6 +811,7 @@ def qr_generate():
         return jsonify(error="ساخت QR انجام نشد؛ متن کوتاه‌تری امتحان کن."), 500
 
 @app.post("/api/qr/upload")
+@require_flag("qr_upload")
 def qr_upload():
     uploaded = request.files.get("file")
     if not uploaded or not uploaded.filename:
@@ -744,6 +836,7 @@ def uploaded_media(filename):
     return send_from_directory(UPLOAD_DIR, filename, as_attachment=False, conditional=True)
 
 @app.post("/api/qr/decode")
+@require_flag("qr_decode")
 def qr_decode():
     uploaded = request.files.get("file")
     if not uploaded or not uploaded.filename:
@@ -780,6 +873,7 @@ def qr_decode():
         return jsonify(error="خواندن QR در این لحظه ممکن نشد."), 500
 
 @app.post("/api/share/create")
+@require_flag("share")
 def share_create():
     text = str(request.form.get("text", "")).strip()
     uploaded = request.files.get("file")
@@ -837,47 +931,42 @@ def share_view(code):
         abort(404)
     item = dict(row)
     media_url = url_for("uploaded_media", filename=item["filename"]) if item.get("filename") else None
-    page = """<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex">
+    page = """<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{{ item.title }} | محمد استودیو</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-body{margin:0;background:#071225;color:#eef3ff;font-family:Tahoma,Arial,sans-serif;line-height:1.9}
-main{max-width:920px;margin:28px auto;padding:20px}
-.card{background:#0d1b35;border:1px solid #29466f;border-radius:18px;padding:clamp(18px,4vw,36px)}
-a{color:#45d9ff}.muted{color:#9eaccb;font-size:12px}
-img,video{max-width:100%;border-radius:12px;background:#000;display:block}
-.textbox{white-space:pre-wrap;overflow-wrap:anywhere;background:#061020;border:1px solid #28466d;border-radius:12px;padding:16px;font-size:14px}
-.btn{display:inline-block;background:#45d9ff;color:#061225;padding:10px 16px;border-radius:9px;text-decoration:none;font-weight:bold;margin-top:10px}
-.meta{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0 18px}.meta span{background:#08172d;border:1px solid #29466f;border-radius:20px;padding:4px 10px;font-size:11px;color:#b8c8e6}
+:root{--paper:#f7f4ee;--surface:#fdfbf7;--ink:#1f1b16;--soft:#5e554a;--muted:#7b7266;--line:#ddd7ca;--accent:#95462c}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font-family:Vazirmatn,Tahoma,sans-serif;line-height:1.9}
+main{max-width:860px;margin:0 auto;padding:32px 24px 64px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:22px;margin-top:16px}
+a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+.back{font-size:13px;color:var(--soft)}.muted{color:var(--muted);font-size:12px}
+h1{font-size:24px;font-weight:500;margin:0 0 4px;line-height:1.45}
+.textbox{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:16px;font-size:14px}
+.btn{display:inline-block;background:var(--ink);color:#fdfbf7;padding:9px 16px;border-radius:8px;text-decoration:none;font-size:13px;font-weight:500;margin-top:10px}
+.btn:hover{background:#332d26;text-decoration:none}
+img,video{max-width:100%;border-radius:10px;border:1px solid var(--line);background:#fff}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--paper);padding:14px;border:1px solid var(--line);border-radius:10px;font-size:13px}
 </style></head><body><main>
-<p><a href="/">← بازگشت به محمد استودیو</a></p>
+<a class="back" href="/">بازگشت به محمد استودیو</a>
 <div class="card">
-  <div class="muted">لینک اشتراک‌گذاری ساخته‌شده در محمد استودیو</div>
-  <h1 style="margin:8px 0 6px">{{ item.title }}</h1>
-  <div class="meta"><span>نوع: {{ item.kind }}</span><span>تاریخ: {{ item.created_at[:10] }}</span>{% if item.original_name %}<span>فایل: {{ item.original_name }}</span>{% endif %}</div>
+  <p class="muted">محتوای اشتراک‌گذاری‌شده</p>
+  <h1>{{ item.title }}</h1>
   {% if item.content_text %}
-    <h3>متن</h3>
     <div class="textbox">{{ item.content_text }}</div>
   {% endif %}
   {% if media_url %}
     {% if item.kind == 'image' %}
-      <h3>تصویر</h3>
       <img src="{{ media_url }}" alt="{{ item.title }}">
     {% elif item.kind == 'video' %}
-      <h3>ویدیو</h3>
       <video controls src="{{ media_url }}"></video>
     {% elif item.kind == 'audio' %}
-      <h3>فایل صوتی</h3>
       <audio controls src="{{ media_url }}" style="width:100%"></audio>
-    {% elif item.kind == 'pdf' %}
-      <h3>فایل PDF</h3>
-      <p><a class="btn" href="{{ media_url }}" target="_blank" rel="noopener">باز کردن PDF</a></p>
     {% else %}
-      <h3>فایل</h3>
-      <p><a class="btn" href="{{ media_url }}" download>دانلود فایل</a></p>
+      <p class="muted">فایل: {{ item.filename }}</p>
     {% endif %}
-    <p class="muted" style="margin-top:14px">لینک مستقیم فایل: <a href="{{ media_url }}">{{ media_url }}</a></p>
+    <p><a class="btn" href="{{ media_url }}" download>دانلود فایل</a></p>
   {% endif %}
 </div></main></body></html>"""
     return render_template_string(page, item=item, media_url=media_url)
@@ -887,11 +976,219 @@ img,video{max-width:100%;border-radius:12px;background:#000;display:block}
 def request_entity_too_large(_error):
     return jsonify(error="حجم فایل بیشتر از حد مجاز ۲۵ مگابایت است."), 413
 
-LOGIN='''<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ورود مدیر</title><style>body{background:#071225;color:white;font-family:Tahoma;display:grid;place-items:center;min-height:100vh}.box{padding:28px;background:#0a1b33;border:1px solid #164a79;border-radius:18px;width:min(400px,85vw)}input,button{box-sizing:border-box;width:100%;padding:13px;margin-top:12px;border-radius:9px}input{background:#061020;color:white;border:1px solid #24527c}button{background:#00d8ef;font-weight:bold}</style><div class="box"><h1>ورود مدیر</h1>{% if error %}<p>{{error}}</p>{% endif %}<form method="post"><input name="password" type="password" placeholder="رمز مدیر" required><button>ورود</button></form></div></html>'''
-PANEL='''<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>مدیریت محمد استودیو</title><style>body{background:#061020;color:white;font-family:Tahoma}.wrap{max-width:900px;margin:30px auto;padding:18px}.card{background:#0a1b33;border:1px solid #17436c;border-radius:15px;padding:20px;margin:15px 0}input,textarea{width:100%;box-sizing:border-box;background:#061020;color:white;border:1px solid #25547c;border-radius:8px;padding:11px;margin:8px 0}button,a{display:inline-block;background:#00d8ef;color:#031225;padding:10px 18px;border-radius:8px;text-decoration:none;border:0;margin:8px 0}</style><div class="wrap"><h1>پنل مدیریت محمد استودیو</h1><a href="/">مشاهده سایت</a><a href="/admin/blog">مدیریت وبلاگ و مطالب</a><a href="/admin/logout">خروج</a>{% if saved %}<p>ذخیره شد.</p>{% endif %}<form method="post"><div class="card"><h2>ارتباط</h2><input name="contact" value="{{data.contact}}"></div>{% for p in data.projects %}<div class="card"><h2>ربات {{loop.index}}</h2><input name="title_{{loop.index0}}" value="{{p.title}}"><textarea name="description_{{loop.index0}}">{{p.description}}</textarea><input name="url_{{loop.index0}}" value="{{p.url}}"><label><input type="checkbox" name="delete_{{loop.index0}}" value="1" style="width:auto"> حذف</label></div>{% endfor %}<div class="card"><h2>ربات جدید</h2><input name="new_title" placeholder="نام"><textarea name="new_description" placeholder="توضیحات"></textarea><input name="new_url" placeholder="https://t.me/..."></div>{% for p in data.get("portfolio",[]) %}<div class="card"><h2>پروژه سایت {{loop.index}}</h2><input name="portfolio_title_{{loop.index0}}" value="{{p.title}}" placeholder="عنوان پروژه"><textarea name="portfolio_description_{{loop.index0}}" placeholder="توضیحات">{{p.description}}</textarea><input name="portfolio_category_{{loop.index0}}" value="{{p.category}}" placeholder="دسته‌بندی؛ مثلاً پروژه وب"><input name="portfolio_url_{{loop.index0}}" value="{{p.url}}" placeholder="لینک پروژه (اختیاری)"><input name="portfolio_image_{{loop.index0}}" value="{{p.image}}" placeholder="آدرس تصویر (اختیاری)"><label><input type="checkbox" name="portfolio_delete_{{loop.index0}}" value="1" style="width:auto"> حذف پروژه</label></div>{% endfor %}<div class="card"><h2>افزودن پروژه جدید</h2><input name="portfolio_new_title" placeholder="عنوان پروژه"><textarea name="portfolio_new_description" placeholder="توضیحات پروژه"></textarea><input name="portfolio_new_category" placeholder="دسته‌بندی"><input name="portfolio_new_url" placeholder="لینک پروژه (اختیاری)"><input name="portfolio_new_image" placeholder="آدرس تصویر (اختیاری)"></div><button>ذخیره تغییرات</button></form></div>'''
+LOGIN='''<!doctype html><html lang="fa" dir="rtl"><head><title>ورود | محمد استودیو</title><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--paper:#f7f4ee;--surface:#fffdf8;--ink:#1e2428;--soft:#4b555a;--muted:#737c80;--line:#ddd7ca;--accent:#95462c;--sage:#366852;--warn:#8c621c;--bad:#9f3d3d}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:Vazirmatn,Tahoma,sans-serif;font-size:15px;line-height:1.8}
+a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+.wrap{max-width:960px;margin:0 auto;padding:28px 24px 64px}
+.top{display:flex;align-items:baseline;justify-content:space-between;gap:16px;flex-wrap:wrap;padding-bottom:16px;border-bottom:1px solid var(--line);margin-bottom:24px}
+.top h1{font-size:22px;font-weight:600;margin:0}
+.top nav{display:flex;gap:16px;flex-wrap:wrap;font-size:13px}
+h2{font-size:17px;font-weight:600;margin:0 0 4px}
+h3{font-size:15px;font-weight:600;margin:0 0 8px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:20px 22px;margin:0 0 16px}
+.card>p,.muted{color:var(--muted);font-size:13px;margin:0 0 12px}
+label{display:block;font-size:13px;color:var(--soft);margin:0 0 4px}
+input,textarea,select{width:100%;font:inherit;font-size:14px;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:9px 11px;margin:0 0 12px}
+input:focus,textarea:focus,select:focus{outline:2px solid rgba(149,70,44,.25);outline-offset:1px;border-color:var(--accent)}
+textarea{min-height:70px;resize:vertical}
+input[type=checkbox]{width:auto;margin:0 8px 0 0;accent-color:var(--accent)}
+button,.btn{display:inline-block;font:inherit;font-size:13px;background:var(--accent);color:#fff;border:1px solid var(--accent);border-radius:8px;padding:8px 15px;cursor:pointer;text-decoration:none;margin:4px 6px 4px 0}
+button:hover,.btn:hover{background:#7d3a24;text-decoration:none}
+.btn.secondary{background:transparent;color:var(--ink);border-color:var(--line)}
+.btn.secondary:hover{background:#efeae0}
+.btn.small{padding:5px 10px;font-size:12px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 16px}
+.perm-list{display:grid;gap:10px;margin:0 0 12px}
+.perm-row{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--paper)}
+.perm-row strong{font-weight:500;font-size:14px;display:block}
+.perm-row small{color:var(--muted);font-size:12px}
+.item{border-top:1px solid var(--line);padding:16px 0 4px}.item:first-of-type{border-top:0}
+.row{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}
+.notice{padding:10px 14px;border:1px solid rgba(54,104,82,.35);background:rgba(54,104,82,.08);color:var(--sage);border-radius:8px;margin:0 0 16px;font-size:13px}
+.error{padding:10px 14px;border:1px solid rgba(159,61,61,.35);background:rgba(159,61,61,.08);color:var(--bad);border-radius:8px;margin:0 0 16px;font-size:13px}
+code{font-family:ui-monospace,Consolas,monospace;font-size:13px;background:#efeae0;padding:2px 6px;border-radius:5px;direction:ltr;display:inline-block}
+.login-box{max-width:420px;margin:9vh auto 0;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:28px}
+.login-box h1{font-size:19px;font-weight:600;margin:0 0 6px}
+.divider{display:flex;align-items:center;gap:12px;color:var(--muted);font-size:12px;margin:20px 0}
+.divider:before,.divider:after{content:"";flex:1;height:1px;background:var(--line)}
+@media(max-width:640px){.grid2{grid-template-columns:1fr}.wrap{padding:20px 14px 48px}}
+</style></head><body>
+<main class="login-box"><h1>مدیریت محمد استودیو</h1><p class="muted">ورود به بخش مدیریت سایت</p>
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+<form method="post"><label for="password">رمز مدیر</label><input id="password" name="password" type="password" required autocomplete="current-password"><button type="submit">ورود مدیر</button></form>
+<div class="divider">یا</div>
+<form method="post" action="/guest-login"><label for="code">کد دسترسی مهمان</label><input id="code" name="code" dir="ltr" required placeholder="MS-..." autocomplete="off"><button type="submit" class="secondary">ورود با کد مهمان</button></form>
+<p class="muted" style="margin:18px 0 0"><a href="/">بازگشت به سایت</a></p></main></body></html>'''
 
+PANEL='''<!doctype html><html lang="fa" dir="rtl"><head><title>مدیریت | محمد استودیو</title><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--paper:#f7f4ee;--surface:#fffdf8;--ink:#1e2428;--soft:#4b555a;--muted:#737c80;--line:#ddd7ca;--accent:#95462c;--sage:#366852;--warn:#8c621c;--bad:#9f3d3d}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:Vazirmatn,Tahoma,sans-serif;font-size:15px;line-height:1.8}
+a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+.wrap{max-width:960px;margin:0 auto;padding:28px 24px 64px}
+.top{display:flex;align-items:baseline;justify-content:space-between;gap:16px;flex-wrap:wrap;padding-bottom:16px;border-bottom:1px solid var(--line);margin-bottom:24px}
+.top h1{font-size:22px;font-weight:600;margin:0}
+.top nav{display:flex;gap:16px;flex-wrap:wrap;font-size:13px}
+h2{font-size:17px;font-weight:600;margin:0 0 4px}
+h3{font-size:15px;font-weight:600;margin:0 0 8px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:20px 22px;margin:0 0 16px}
+.card>p,.muted{color:var(--muted);font-size:13px;margin:0 0 12px}
+label{display:block;font-size:13px;color:var(--soft);margin:0 0 4px}
+input,textarea,select{width:100%;font:inherit;font-size:14px;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:9px 11px;margin:0 0 12px}
+input:focus,textarea:focus,select:focus{outline:2px solid rgba(149,70,44,.25);outline-offset:1px;border-color:var(--accent)}
+textarea{min-height:70px;resize:vertical}
+input[type=checkbox]{width:auto;margin:0 8px 0 0;accent-color:var(--accent)}
+button,.btn{display:inline-block;font:inherit;font-size:13px;background:var(--accent);color:#fff;border:1px solid var(--accent);border-radius:8px;padding:8px 15px;cursor:pointer;text-decoration:none;margin:4px 6px 4px 0}
+button:hover,.btn:hover{background:#7d3a24;text-decoration:none}
+.btn.secondary{background:transparent;color:var(--ink);border-color:var(--line)}
+.btn.secondary:hover{background:#efeae0}
+.btn.small{padding:5px 10px;font-size:12px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 16px}
+.perm-list{display:grid;gap:10px;margin:0 0 12px}
+.perm-row{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--paper)}
+.perm-row strong{font-weight:500;font-size:14px;display:block}
+.perm-row small{color:var(--muted);font-size:12px}
+.item{border-top:1px solid var(--line);padding:16px 0 4px}.item:first-of-type{border-top:0}
+.row{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}
+.notice{padding:10px 14px;border:1px solid rgba(54,104,82,.35);background:rgba(54,104,82,.08);color:var(--sage);border-radius:8px;margin:0 0 16px;font-size:13px}
+.error{padding:10px 14px;border:1px solid rgba(159,61,61,.35);background:rgba(159,61,61,.08);color:var(--bad);border-radius:8px;margin:0 0 16px;font-size:13px}
+code{font-family:ui-monospace,Consolas,monospace;font-size:13px;background:#efeae0;padding:2px 6px;border-radius:5px;direction:ltr;display:inline-block}
+.login-box{max-width:420px;margin:9vh auto 0;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:28px}
+.login-box h1{font-size:19px;font-weight:600;margin:0 0 6px}
+.divider{display:flex;align-items:center;gap:12px;color:var(--muted);font-size:12px;margin:20px 0}
+.divider:before,.divider:after{content:"";flex:1;height:1px;background:var(--line)}
+@media(max-width:640px){.grid2{grid-template-columns:1fr}.wrap{padding:20px 14px 48px}}
+</style></head><body>
+<main class="wrap">
+<div class="top"><h1>مدیریت محمد استودیو</h1><nav><a href="/">مشاهده سایت</a><a href="/admin/blog">وبلاگ</a><a href="/admin/logout">خروج</a></nav></div>
+{% if saved %}<p class="notice">تغییرات ذخیره شد.</p>{% endif %}
 
-BLOG_ADMIN = """<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>مدیریت وبلاگ | محمد استودیو</title><style>body{background:#071225;color:#eef3ff;font-family:Tahoma;line-height:1.9}.wrap{max-width:1050px;margin:25px auto;padding:16px}.card{background:#0d1b35;border:1px solid #28436b;border-radius:15px;padding:18px;margin:14px 0}input,textarea,select{width:100%;box-sizing:border-box;background:#061020;color:white;border:1px solid #355477;border-radius:8px;padding:11px;margin:6px 0 12px}textarea{min-height:120px}button,.btn{display:inline-block;background:#45d9ff;color:#061225;padding:10px 17px;border-radius:8px;border:0;text-decoration:none;cursor:pointer;margin:5px}.muted{color:#9eaccb;font-size:12px}.draft{color:#ffd27b}.published{color:#6ef0b1}.row{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}</style><main class="wrap"><h1>مدیریت وبلاگ و مطالب</h1><p class="muted">مطالب پیش‌نویس فقط در پنل مدیریت دیده می‌شوند؛ برای نمایش عمومی، وضعیت را روی «منتشرشده» بگذار.</p><a class="btn" href="/admin">بازگشت به پنل مدیریت</a><a class="btn" href="/#blog">مشاهده وبلاگ</a><section class="card"><h2>{{ "ویرایش مطلب" if post else "نوشتن مطلب جدید" }}</h2><form method="post" action="/admin/blog/save"><input type="hidden" name="id" value="{{ post.id if post else '' }}"><label>عنوان مطلب</label><input name="title" maxlength="160" required value="{{ post.title if post else '' }}"><label>دسته‌بندی</label><input name="category" maxlength="60" required value="{{ post.category if post else 'آموزش و فناوری' }}"><label>خلاصه مطلب</label><textarea name="excerpt" maxlength="400" required>{{ post.excerpt if post else '' }}</textarea><label>متن کامل</label><textarea name="content" maxlength="30000" required>{{ post.content if post else '' }}</textarea><label>وضعیت</label><select name="status"><option value="draft" {% if not post or post.status == 'draft' %}selected{% endif %}>پیش‌نویس — فقط در پنل مدیریت</option><option value="published" {% if post and post.status == 'published' %}selected{% endif %}>منتشرشده — قابل مشاهده برای همه</option></select><button type="submit">ذخیره مطلب</button><a class="btn" href="/admin/blog">لغو</a></form></section><h2>مطالب ثبت‌شده</h2>{% for item in posts %}<section class="card"><div class="row"><b>{{ item.title }}</b><span class="{{ 'published' if item.status == 'published' else 'draft' }}">{{ 'منتشرشده' if item.status == 'published' else 'پیش‌نویس' }}</span></div><p class="muted">{{ item.category }} · آخرین ویرایش: {{ item.updated_at[:10] }}</p><a class="btn" href="/admin/blog?edit={{ item.id }}">ویرایش</a>{% if item.status == 'published' %}<a class="btn" href="/blog/{{ item.id }}" target="_blank">مشاهده مطلب</a>{% endif %}<form method="post" action="/admin/blog/delete/{{ item.id }}" style="display:inline" onsubmit="return confirm('این مطلب حذف شود؟')"><button type="submit">حذف</button></form></section>{% else %}<section class="card">هنوز مطلبی ثبت نشده است.</section>{% endfor %}</main></html>"""
+<section class="card"><h2>دسترسی بازدیدکنندگان</h2><p>هر قابلیت که یا فعال نشود، برای بازدیدکنندگان معمولی بسته است و از سمت سرور جلوگیری می‌شود.</p>
+<form method="post" action="/admin/permissions"><div class="perm-list">
+{% for key,label,desc in permission_items %}
+<label class="perm-row"><input type="checkbox" name="perm_{{ key }}" value="1" {% if permissions.get(key) %}checked{% endif %}><span><strong>{{ label }}</strong><small>{{ desc }}</small></span></label>
+{% endfor %}
+</div><button type="submit">ذخیره دسترسی‌ها</button></form></section>
+
+<section class="card"><h2>کدهای دسترسی مهمان</h2><p>با ساخت کد، می‌توانی به فرد مشخصی تنها همان قابلیت‌هایی که انتخاب می‌کنی را اجازه بدهی، بدون دسترسی به پنل مدیریت.</p>
+<form method="post" action="/admin/guest"><label>نام یا توضیح</label><input name="label" maxlength="80" placeholder="مثلاً: همکار طراحی" required>
+<div class="perm-list" style="margin-top:8px">{% for key,label,desc in permission_items %}<label class="perm-row"><input type="checkbox" name="guest_{{ key }}" value="1"><span><strong>{{ label }}</strong></span></label>{% endfor %}</div>
+<button type="submit">ساخت کد دسترسی</button></form>
+{% if guests %}<h3 style="margin-top:20px">کدهای ساخته‌شده</h3>{% for g in guests %}<div class="item row"><div><b>{{ g.label }}</b><br><code>{{ g.code }}</code><br><small class="muted">{{ g.permission_labels }}</small></div>
+<form method="post" action="/admin/guest/delete/{{ g.id }}" onsubmit="return confirm('این کد حذف شود؟')"><button type="submit" class="btn secondary small">حذف کد</button></form></div>{% endfor %}{% endif %}</section>
+
+<section class="card"><h2>پیام‌های دریافتی</h2><p>پیام‌های ارسالی از فرم ارتباط با محمد</p>
+{% for m in messages %}<div class="item row"><div><b>{{ m.name }}</b> <span class="muted">{{ m.kind }} · {{ m.created_at[:10] }}</span><p style="margin:4px 0;white-space:pre-wrap">{{ m.message }}</p></div>
+<form method="post" action="/admin/messages/delete/{{ m.id }}" onsubmit="return confirm('این پیام حذف شود؟')"><button type="submit" class="btn secondary small">حذف</button></form></div>
+{% else %}<p class="muted">پیامی ثبت نشده است.</p>{% endfor %}</section>
+
+<section class="card"><h2>پیشنهادها</h2>
+{% for s in suggestions %}<div class="item row"><div><b>{{ s.title }}</b> <span class="muted">{{ s.votes }} رأی · {{ s.created_at[:10] }}</span><p style="margin:4px 0">{{ s.description }}</p></div>
+<form method="post" action="/admin/suggestions/delete/{{ s.id }}" onsubmit="return confirm('این پیشنهاد حذف شود؟')"><button type="submit" class="btn secondary small">حذف</button></form></div>
+{% else %}<p class="muted">پیشنهادی ثبت نشده است.</p>{% endfor %}</section>
+
+<section class="card"><h2>محتوا و وضعیت سرویس‌ها</h2><p>تغییرات این فرم مستقیم روی سایت عمومی اعمال می‌شود.</p>
+<form method="post">
+<h3>لینک تلگرام</h3><input name="contact" value="{{ data.contact }}" required dir="ltr">
+<h3>ربات‌ها و وضعیت هر ربات</h3>
+{% for p in data.projects %}<div class="item"><div class="grid2"><div><label>نام ربات {{ loop.index }}</label><input name="title_{{ loop.index0 }}" value="{{ p.title }}" required></div><div><label>لینک ربات</label><input name="url_{{ loop.index0 }}" value="{{ p.url }}" required dir="ltr"></div></div>
+<label>توضیح</label><textarea name="description_{{ loop.index0 }}">{{ p.description }}</textarea>
+<div class="grid2"><div><label>وضعیت نمایشی</label><select name="status_{{ loop.index0 }}">
+<option value="auto" {% if not p.get('status') or p.get('status')=='auto' %}selected{% endif %}>بررسی خودکار / لینک ثبت‌شده</option>
+<option value="active" {% if p.get('status')=='active' %}selected{% endif %}>فعال (تأیید مدیر)</option>
+<option value="maintenance" {% if p.get('status')=='maintenance' %}selected{% endif %}>در حال بروزرسانی</option>
+<option value="down" {% if p.get('status')=='down' %}selected{% endif %}>در دسترس نیست</option></select></div>
+<div><label style="margin-top:26px"><input type="checkbox" name="delete_{{ loop.index0 }}" value="1">حذف این ربات</label></div></div></div>{% endfor %}
+<div class="item"><h3>افزودن ربات</h3><div class="grid2"><div><label>نام</label><input name="new_title" placeholder="نام ربات"></div><div><label>لینک تلگرام</label><input name="new_url" placeholder="https://t.me/..." dir="ltr"></div></div><label>توضیح</label><textarea name="new_description"></textarea></div>
+
+<h3>پروژه‌های سایت</h3>
+{% for p in data.get('portfolio',[]) %}<div class="item"><div class="grid2"><div><label>عنوان {{ loop.index }}</label><input name="portfolio_title_{{ loop.index0 }}" value="{{ p.title }}" required></div><div><label>دسته‌بندی</label><input name="portfolio_category_{{ loop.index0 }}" value="{{ p.category }}"></div></div>
+<label>توضیح</label><textarea name="portfolio_description_{{ loop.index0 }}">{{ p.description }}</textarea>
+<div class="grid2"><div><label>لینک (اختیاری)</label><input name="portfolio_url_{{ loop.index0 }}" value="{{ p.url }}" dir="ltr"></div><div><label>تصویر (اختیاری)</label><input name="portfolio_image_{{ loop.index0 }}" value="{{ p.image }}" dir="ltr"></div></div>
+<label><input type="checkbox" name="portfolio_delete_{{ loop.index0 }}" value="1">حذف این پروژه</label></div>{% endfor %}
+<div class="item"><h3>افزودن پروژه</h3><div class="grid2"><div><label>عنوان</label><input name="portfolio_new_title"></div><div><label>دسته‌بندی</label><input name="portfolio_new_category"></div></div><label>توضیح</label><textarea name="portfolio_new_description"></textarea><div class="grid2"><div><label>لینک</label><input name="portfolio_new_url" dir="ltr"></div><div><label>تصویر</label><input name="portfolio_new_image" dir="ltr"></div></div></div>
+
+<h3>دانلودها</h3>
+{% for p in data.get('downloads',[]) %}<div class="item"><div class="grid2"><div><label>عنوان {{ loop.index }}</label><input name="download_title_{{ loop.index0 }}" value="{{ p.title }}" required></div><div><label>لینک</label><input name="download_url_{{ loop.index0 }}" value="{{ p.url }}" dir="ltr"></div></div>
+<label>توضیح</label><textarea name="download_description_{{ loop.index0 }}">{{ p.description }}</textarea>
+<div class="grid2"><div><label>نوع</label><input name="download_type_{{ loop.index0 }}" value="{{ p.type }}"></div><div><label>حجم یا منبع</label><input name="download_size_{{ loop.index0 }}" value="{{ p.size }}"></div></div>
+<label><input type="checkbox" name="download_delete_{{ loop.index0 }}" value="1">حذف این فایل</label></div>{% endfor %}
+<div class="item"><h3>افزودن فایل</h3><div class="grid2"><div><label>عنوان</label><input name="download_new_title"></div><div><label>لینک</label><input name="download_new_url" dir="ltr"></div></div><label>توضیح</label><textarea name="download_new_description"></textarea><div class="grid2"><div><label>نوع</label><input name="download_new_type"></div><div><label>حجم یا منبع</label><input name="download_new_size"></div></div></div>
+
+<h3>افتخارات و دستاوردها</h3>
+{% for p in data.get('awards',[]) %}<div class="item"><div class="grid2"><div><label>عنوان {{ loop.index }}</label><input name="award_title_{{ loop.index0 }}" value="{{ p.title }}" required></div><div><label>تاریخ</label><input name="award_date_{{ loop.index0 }}" value="{{ p.date }}"></div></div>
+<label>توضیح</label><textarea name="award_description_{{ loop.index0 }}">{{ p.description }}</textarea>
+<label><input type="checkbox" name="award_delete_{{ loop.index0 }}" value="1">حذف این مورد</label></div>{% endfor %}
+<div class="item"><h3>افزودن دستاورد</h3><div class="grid2"><div><label>عنوان</label><input name="award_new_title"></div><div><label>تاریخ</label><input name="award_new_date"></div></div><label>توضیح</label><textarea name="award_new_description"></textarea></div>
+
+<button type="submit">ذخیره تغییرات</button></form></section>
+</main></body></html>'''
+
+BLOG_ADMIN = """<!doctype html><html lang="fa" dir="rtl"><head><title>وبلاگ | مدیریت محمد استودیو</title><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--paper:#f7f4ee;--surface:#fffdf8;--ink:#1e2428;--soft:#4b555a;--muted:#737c80;--line:#ddd7ca;--accent:#95462c;--sage:#366852;--warn:#8c621c;--bad:#9f3d3d}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:Vazirmatn,Tahoma,sans-serif;font-size:15px;line-height:1.8}
+a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+.wrap{max-width:960px;margin:0 auto;padding:28px 24px 64px}
+.top{display:flex;align-items:baseline;justify-content:space-between;gap:16px;flex-wrap:wrap;padding-bottom:16px;border-bottom:1px solid var(--line);margin-bottom:24px}
+.top h1{font-size:22px;font-weight:600;margin:0}
+.top nav{display:flex;gap:16px;flex-wrap:wrap;font-size:13px}
+h2{font-size:17px;font-weight:600;margin:0 0 4px}
+h3{font-size:15px;font-weight:600;margin:0 0 8px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:20px 22px;margin:0 0 16px}
+.card>p,.muted{color:var(--muted);font-size:13px;margin:0 0 12px}
+label{display:block;font-size:13px;color:var(--soft);margin:0 0 4px}
+input,textarea,select{width:100%;font:inherit;font-size:14px;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:9px 11px;margin:0 0 12px}
+input:focus,textarea:focus,select:focus{outline:2px solid rgba(149,70,44,.25);outline-offset:1px;border-color:var(--accent)}
+textarea{min-height:70px;resize:vertical}
+input[type=checkbox]{width:auto;margin:0 8px 0 0;accent-color:var(--accent)}
+button,.btn{display:inline-block;font:inherit;font-size:13px;background:var(--accent);color:#fff;border:1px solid var(--accent);border-radius:8px;padding:8px 15px;cursor:pointer;text-decoration:none;margin:4px 6px 4px 0}
+button:hover,.btn:hover{background:#7d3a24;text-decoration:none}
+.btn.secondary{background:transparent;color:var(--ink);border-color:var(--line)}
+.btn.secondary:hover{background:#efeae0}
+.btn.small{padding:5px 10px;font-size:12px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 16px}
+.perm-list{display:grid;gap:10px;margin:0 0 12px}
+.perm-row{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--paper)}
+.perm-row strong{font-weight:500;font-size:14px;display:block}
+.perm-row small{color:var(--muted);font-size:12px}
+.item{border-top:1px solid var(--line);padding:16px 0 4px}.item:first-of-type{border-top:0}
+.row{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}
+.notice{padding:10px 14px;border:1px solid rgba(54,104,82,.35);background:rgba(54,104,82,.08);color:var(--sage);border-radius:8px;margin:0 0 16px;font-size:13px}
+.error{padding:10px 14px;border:1px solid rgba(159,61,61,.35);background:rgba(159,61,61,.08);color:var(--bad);border-radius:8px;margin:0 0 16px;font-size:13px}
+code{font-family:ui-monospace,Consolas,monospace;font-size:13px;background:#efeae0;padding:2px 6px;border-radius:5px;direction:ltr;display:inline-block}
+.login-box{max-width:420px;margin:9vh auto 0;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:28px}
+.login-box h1{font-size:19px;font-weight:600;margin:0 0 6px}
+.divider{display:flex;align-items:center;gap:12px;color:var(--muted);font-size:12px;margin:20px 0}
+.divider:before,.divider:after{content:"";flex:1;height:1px;background:var(--line)}
+@media(max-width:640px){.grid2{grid-template-columns:1fr}.wrap{padding:20px 14px 48px}}
+</style></head><body>
+<main class="wrap"><div class="top"><h1>مدیریت وبلاگ</h1><nav><a href="/admin">پنل مدیریت</a><a href="/#blog">مشاهده وبلاگ</a><a href="/admin/logout">خروج</a></nav></div>
+<p class="muted">مطالب پیش‌نویس فقط در پنل مدیریت دیده می‌شوند؛ برای نمایش عمومی، وضعیت را روی «منتشرشده» بگذار.</p>
+<section class="card"><h2>{{ "ویرایش مطلب" if post else "نوشتن مطلب جدید" }}</h2>
+<form method="post" action="/admin/blog/save"><input type="hidden" name="id" value="{{ post.id if post else '' }}">
+<label>عنوان مطلب</label><input name="title" maxlength="160" required value="{{ post.title if post else '' }}">
+<label>دسته‌بندی</label><input name="category" maxlength="60" required value="{{ post.category if post else 'آموزش و فناوری' }}">
+<label>خلاصه مطلب</label><textarea name="excerpt" maxlength="400" required>{{ post.excerpt if post else '' }}</textarea>
+<label>متن کامل</label><textarea name="content" maxlength="30000" required style="min-height:180px">{{ post.content if post else '' }}</textarea>
+<label>وضعیت</label><select name="status"><option value="draft" {% if not post or post.status == 'draft' %}selected{% endif %}>پیش‌نویس</option><option value="published" {% if post and post.status == 'published' %}selected{% endif %}>منتشرشده</option></select>
+<button type="submit">ذخیره مطلب</button><a class="btn secondary" href="/admin/blog">لغو</a></form></section>
+<h2 style="margin:24px 0 12px">مطالب ثبت‌شده</h2>
+{% for item in posts %}<section class="card"><div class="row"><b>{{ item.title }}</b><span class="muted">{{ 'منتشرشده' if item.status == 'published' else 'پیش‌نویس' }} · {{ item.category }} · {{ item.updated_at[:10] }}</span></div>
+<div style="margin-top:10px"><a class="btn secondary small" href="/admin/blog?edit={{ item.id }}">ویرایش</a>{% if item.status == 'published' %}<a class="btn secondary small" href="/blog/{{ item.id }}" target="_blank">مشاهده مطلب</a>{% endif %}
+<form method="post" action="/admin/blog/delete/{{ item.id }}" style="display:inline" onsubmit="return confirm('این مطلب حذف شود؟')"><button type="submit" class="btn secondary small">حذف</button></form></div></section>
+{% else %}<section class="card">هنوز مطلبی ثبت نشده است.</section>{% endfor %}</main></body></html>"""
 
 def admin_required():
     if not session.get("admin_ok"):
@@ -943,56 +1240,167 @@ def admin_blog_delete(post_id):
         c.execute("DELETE FROM blog_posts WHERE id=?", (post_id,))
     return redirect(url_for("admin_blog"))
 
-@app.route("/admin",methods=["GET","POST"])
+@app.post("/guest-login")
+def guest_login():
+    code = request.form.get("code", "").strip().upper()
+    with db() as c:
+        row = c.execute("SELECT permissions_json FROM guest_access WHERE code=?", (code,)).fetchone()
+    if not row:
+        return render_template_string(LOGIN, error="کد دسترسی معتبر نیست."), 401
+    try:
+        flags = json.loads(row["permissions_json"])
+    except (TypeError, ValueError):
+        flags = []
+    session["guest_permissions"] = [k for k in flags if k in PERMISSION_KEYS]
+    return redirect(url_for("home"))
+
+@app.post("/admin/permissions")
+def admin_permissions():
+    denied = admin_required()
+    if denied:
+        return denied
+    perms = {key: request.form.get(f"perm_{key}") == "1" for key in PERMISSION_KEYS}
+    data = load_data()
+    data["permissions"] = perms
+    DATA_FILE.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    return redirect(url_for("admin"))
+
+@app.post("/admin/guest")
+def admin_guest_create():
+    denied = admin_required()
+    if denied:
+        return denied
+    label = request.form.get("label", "").strip()[:80]
+    flags = [key for key in PERMISSION_KEYS if request.form.get(f"guest_{key}") == "1"]
+    if not label or not flags:
+        abort(400)
+    code = "MS-" + secrets.token_urlsafe(5).upper().replace("-", "").replace("_", "")[:8]
+    with db() as c:
+        c.execute("INSERT INTO guest_access(label,code,permissions_json,created_at) VALUES(?,?,?,?)",
+                  (label, code, json.dumps(flags), stamp()))
+    return redirect(url_for("admin"))
+
+@app.post("/admin/guest/delete/<int:guest_id>")
+def admin_guest_delete(guest_id):
+    denied = admin_required()
+    if denied:
+        return denied
+    with db() as c:
+        c.execute("DELETE FROM guest_access WHERE id=?", (guest_id,))
+    return redirect(url_for("admin"))
+
+@app.post("/admin/messages/delete/<int:msg_id>")
+def admin_message_delete(msg_id):
+    denied = admin_required()
+    if denied:
+        return denied
+    with db() as c:
+        c.execute("DELETE FROM messages WHERE id=?", (msg_id,))
+    return redirect(url_for("admin"))
+
+@app.post("/admin/suggestions/delete/<int:sug_id>")
+def admin_suggestion_delete(sug_id):
+    denied = admin_required()
+    if denied:
+        return denied
+    with db() as c:
+        c.execute("DELETE FROM votes WHERE suggestion_id=?", (sug_id,))
+        c.execute("DELETE FROM suggestions WHERE id=?", (sug_id,))
+    return redirect(url_for("admin"))
+
+@app.route("/admin", methods=["GET", "POST"])
 def admin():
-    password=os.environ.get("ADMIN_PASSWORD")
-    if not password: return "برای فعال‌سازی پنل، متغیر محیطی ADMIN_PASSWORD را در Runflare تنظیم کن.",503
+    password = os.environ.get("ADMIN_PASSWORD")
+    if not password:
+        return "برای فعال‌سازی پنل، متغیر محیطی ADMIN_PASSWORD را در Runflare تنظیم کن.", 503
     if not session.get("admin_ok"):
-        error=None
-        if request.method=="POST":
-            if secrets.compare_digest(request.form.get("password",""),password): session["admin_ok"]=True; return redirect(url_for("admin"))
-            error="رمز عبور نادرست است."
-        return render_template_string(LOGIN,error=error),401 if error else 200
-    data,saved=load_data(),False
-    if request.method=="POST":
-        contact_url=request.form.get("contact","").strip()
-        if not contact_url.startswith("https://t.me/"): abort(400)
-        data["contact"]=contact_url; updated=[]
-        for i,p in enumerate(data["projects"]):
-            if request.form.get(f"delete_{i}")=="1": continue
-            title=request.form.get(f"title_{i}",p["title"]).strip()[:100]; desc=request.form.get(f"description_{i}",p.get("description","")).strip()[:500]; url=request.form.get(f"url_{i}",p["url"]).strip()
-            if not title or not url.startswith("https://t.me/"): abort(400)
-            updated.append({"title":title,"description":desc,"url":url})
-        nt=request.form.get("new_title","").strip()[:100]; nd=request.form.get("new_description","").strip()[:500]; nu=request.form.get("new_url","").strip()
+        error = None
+        if request.method == "POST":
+            if secrets.compare_digest(request.form.get("password", ""), password):
+                session["admin_ok"] = True
+                session.pop("guest_permissions", None)
+                return redirect(url_for("admin"))
+            error = "رمز عبور نادرست است."
+        return render_template_string(LOGIN, error=error), 401 if error else 200
+
+    data, saved = load_data(), False
+    permissions = get_permissions()
+    if request.method == "POST":
+        contact_url = request.form.get("contact", "").strip()
+        if not contact_url.startswith("https://t.me/"):
+            abort(400)
+        data["contact"] = contact_url
+        updated = []
+        for i, p in enumerate(data["projects"]):
+            if request.form.get(f"delete_{i}") == "1":
+                continue
+            title = request.form.get(f"title_{i}", p["title"]).strip()[:100]
+            desc = request.form.get(f"description_{i}", p.get("description", "")).strip()[:500]
+            url = request.form.get(f"url_{i}", p["url"]).strip()
+            status = request.form.get(f"status_{i}", "auto").strip()
+            if not title or not url.startswith("https://t.me/") or status not in ("auto", "active", "maintenance", "down"):
+                abort(400)
+            item = {"title": title, "description": desc, "url": url}
+            if status != "auto":
+                item["status"] = status
+            updated.append(item)
+        nt = request.form.get("new_title", "").strip()[:100]
+        nd = request.form.get("new_description", "").strip()[:500]
+        nu = request.form.get("new_url", "").strip()
         if nt or nu:
-            if not nt or not nu.startswith("https://t.me/"): abort(400)
-            updated.append({"title":nt,"description":nd,"url":nu})
-        data["projects"]=updated
-        portfolio=[]
-        for i,p in enumerate(data.get("portfolio",[])):
-            if request.form.get(f"portfolio_delete_{i}")=="1": continue
-            title=request.form.get(f"portfolio_title_{i}","").strip()[:100]
-            desc=request.form.get(f"portfolio_description_{i}","").strip()[:1000]
-            category=request.form.get(f"portfolio_category_{i}","").strip()[:60] or "پروژه"
-            url=request.form.get(f"portfolio_url_{i}","").strip()[:500]
-            image=request.form.get(f"portfolio_image_{i}","").strip()[:500]
-            if not title: abort(400)
-            if url and not url.startswith(("https://","http://")): abort(400)
-            if image and not (image.startswith(("https://","http://","/"))): abort(400)
-            portfolio.append({"title":title,"description":desc,"category":category,"url":url,"image":image})
-        nt=request.form.get("portfolio_new_title","").strip()[:100]
-        nd=request.form.get("portfolio_new_description","").strip()[:1000]
-        nc=request.form.get("portfolio_new_category","").strip()[:60] or "پروژه"
-        nu=request.form.get("portfolio_new_url","").strip()[:500]
-        ni=request.form.get("portfolio_new_image","").strip()[:500]
-        if nt or nd or nu or ni:
-            if not nt: abort(400)
-            if nu and not nu.startswith(("https://","http://")): abort(400)
-            if ni and not (ni.startswith(("https://","http://","/"))): abort(400)
-            portfolio.append({"title":nt,"description":nd,"category":nc,"url":nu,"image":ni})
-        data["portfolio"]=portfolio
-        DATA_FILE.write_text(json.dumps(data,ensure_ascii=False,indent=2),encoding="utf-8"); saved=True
-    return render_template_string(PANEL,data=data,saved=saved)
+            if not nt or not nu.startswith("https://t.me/"):
+                abort(400)
+            updated.append({"title": nt, "description": nd, "url": nu})
+        data["projects"] = updated
+
+        def edit_list(prefix, existing, fields, required_fields=("title",)):
+            rows = []
+            for i, p in enumerate(existing):
+                if request.form.get(f"{prefix}_delete_{i}") == "1":
+                    continue
+                item = {}
+                for key, limit in fields.items():
+                    item[key] = request.form.get(f"{prefix}_{key}_{i}", p.get(key, "")).strip()[:limit]
+                if any(not item.get(k) for k in required_fields):
+                    abort(400)
+                rows.append(item)
+            new_item = {}
+            for key, limit in fields.items():
+                new_item[key] = request.form.get(f"{prefix}_new_{key}", "").strip()[:limit]
+            if any(new_item.values()):
+                if any(not new_item.get(k) for k in required_fields):
+                    abort(400)
+                rows.append(new_item)
+            return rows
+
+        data["portfolio"] = edit_list("portfolio", data.get("portfolio", []),
+                                      {"title": 100, "description": 1000, "category": 60, "url": 500, "image": 500})
+        data["downloads"] = edit_list("download", data.get("downloads", []),
+                                      {"title": 100, "description": 1000, "type": 40, "size": 40, "url": 500})
+        data["awards"] = edit_list("award", data.get("awards", []),
+                                   {"title": 100, "description": 1000, "date": 40})
+        DATA_FILE.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        saved = True
+
+    with db() as c:
+        messages = [dict(r) for r in c.execute("SELECT * FROM messages ORDER BY id DESC LIMIT 100").fetchall()]
+        suggestions = [dict(r) for r in c.execute("SELECT * FROM suggestions ORDER BY id DESC LIMIT 100").fetchall()]
+        guests = []
+        labels = {key: label for key, label, _ in PERMISSION_ITEMS}
+        for row in c.execute("SELECT * FROM guest_access ORDER BY id DESC").fetchall():
+            item = dict(row)
+            try:
+                flags = json.loads(item["permissions_json"])
+            except (TypeError, ValueError):
+                flags = []
+            item["permission_labels"] = "، ".join(labels.get(k, k) for k in flags)
+            guests.append(item)
+    return render_template_string(PANEL, data=data, saved=saved, permission_items=PERMISSION_ITEMS,
+                                  permissions=permissions, messages=messages, suggestions=suggestions, guests=guests)
+
 @app.get("/admin/logout")
-def logout(): session.clear(); return redirect(url_for("admin"))
+def logout():
+    session.clear()
+    return redirect(url_for("admin"))
+
 if __name__=="__main__": app.run(host="0.0.0.0",port=int(os.environ.get("PORT","3000")),debug=False)
