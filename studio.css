@@ -327,7 +327,7 @@
 /* بوت انیمیشن و آیکون‌های رنگی */
 .boot-screen{position:fixed;inset:0;z-index:100;display:grid;place-content:center;justify-items:center;gap:16px;background:radial-gradient(ellipse at 50% 35%,#fff8ef 0%,#f7f4ee 55%,#efe7da 100%);transition:opacity .55s cubic-bezier(.22,1,.36,1),visibility .55s}
 .boot-screen.is-done{opacity:0;visibility:hidden;pointer-events:none}
-.boot-orb{width:124px;height:124px;border-radius:38px;padding:3px;background:linear-gradient(135deg,#ff8a5b,#ffbf6b 35%,#6dd3c7 68%,#6a8dff);box-shadow:0 18px 40px rgba(149,70,44,.18),0 4px 10px rgba(106,141,255,.16);animation:orbFloat 2.2s ease-in-out infinite}
+.boot-orb{width:124px;height:124px;border-radius:38px;padding:3px;background:linear-gradient(135deg,#ff8a5b,#ffbf6b 35%,#6dd3c7 68%,#6a8dff);box-shadow:0 18px 40px rgba(149,70,44,.18),0 4px 10px rgba(106,141,255,.16);animation:orbFloat 2.4s ease-in-out infinite}
 .boot-orb-inner{width:100%;height:100%;border-radius:35px;background:linear-gradient(180deg,#fffdf8,#f3ece1);display:grid;place-items:center;position:relative;overflow:hidden}
 .boot-orb-inner::before{content:"";position:absolute;inset:-20%;background:conic-gradient(from 0deg,rgba(255,138,91,.0),rgba(255,138,91,.25),rgba(109,211,199,.25),rgba(106,141,255,.2),rgba(255,138,91,.0));animation:orbSpin 3.2s linear infinite}
 .boot-logo{position:relative;font-size:42px;font-weight:600;color:#2a211a;letter-spacing:0}
@@ -337,7 +337,7 @@
 .boot-icon-c{bottom:20px;inset-inline-start:28px;width:14px;height:14px;background:linear-gradient(135deg,#8a7dff,#c79bff);transform:rotate(45deg);animation:iconBob 1.8s .4s ease-in-out infinite}
 .boot-name{font-size:18px;font-weight:600;color:#2a211a}
 .boot-bar{width:160px;height:4px;border-radius:99px;background:#e7ddd0;overflow:hidden}
-.boot-bar span{display:block;width:45%;height:100%;border-radius:99px;background:linear-gradient(90deg,#ff8a5b,#ffbf6b,#6dd3c7,#6a8dff);animation:bootBar 1.2s ease-in-out infinite}
+.boot-bar span{display:block;width:45%;height:100%;border-radius:99px;background:linear-gradient(90deg,#ff8a5b,#ffbf6b,#6dd3c7,#6a8dff);animation:bootBar 1.5s ease-in-out infinite}
 
 @keyframes orbFloat{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-8px) scale(1.02)}}
 @keyframes orbSpin{to{transform:rotate(360deg)}}
