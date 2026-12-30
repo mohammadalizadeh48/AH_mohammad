@@ -12,7 +12,7 @@ $("#year").textContent=new Date().getFullYear();
 const sections=$$(".studio-section[id]"),links=$$(".side-link");
 if("IntersectionObserver"in window){const io=new IntersectionObserver(entries=>entries.forEach(e=>{if(e.isIntersecting)links.forEach(a=>a.classList.toggle("active",a.hash==="#"+e.target.id))}),{rootMargin:"-25% 0px -65% 0px"});sections.forEach(s=>io.observe(s))}
 function message(out,text,ok=true){if(out){out.textContent=text;out.classList.toggle("is-error",!ok);out.classList.toggle("is-ok",ok)}}
-async function api(url,options={}){const r=await fetch(url,{...options,headers:{"Content-Type":"application/json",...(options.headers||{})}});const data=await r.json().catch(()=>({}));if(!r.ok)throw new Error(data.error||"در ارتباط با سرور مشکلی پیش آمد.");return data}
+async function api(url,options={}){const opts={cache:"no-store",...options,headers:{"Content-Type":"application/json",...(options.headers||{})}};const r=await fetch(url,opts);const data=await r.json().catch(()=>({}));if(!r.ok)throw new Error(data.error||"در ارتباط با سرور مشکلی پیش آمد.");return data}
 async function loadSite(){try{const d=await api("/api/site");applyContact(d.contact);const grid=$("#projectGrid");grid.replaceChildren();(d.projects||[]).forEach(p=>{const u=p.url||"",title=p.title||"ربات تلگرام";const type=u.includes("mohammad123alizadeh_bot")?"war":u.includes("mohammad12543778alizadeh_bot")?"dollar":u.includes("mohammad125437178alizadeh_bot")?"time":u.includes("mohammad127437178alizadeh_bot")?"hafez":u.includes("mohammad12543alizadeh_bot")?"age":title.includes("حافظ")?"hafez":title.includes("سن")?"age":title.includes("ساعت")?"time":title.includes("دلار")?"dollar":"war";const a=document.createElement("a");a.className="studio-card project-card";a.href=u;a.target="_blank";a.rel="noopener";const art=document.createElement("div");art.className="project-art";const img=document.createElement("img");img.className="project-cover";img.src="/images/bots/"+type+".svg?v=studio20261110";img.alt="تصویر "+title;img.onerror=()=>img.remove();art.append(img);const info=document.createElement("div");info.className="project-info";const desc=document.createElement("div");const h=document.createElement("h3");h.textContent=title;const pdesc=document.createElement("p");pdesc.textContent=p.description||"";desc.append(h,pdesc);const arrow=document.createElement("span");arrow.className="project-arrow";arrow.textContent="↗";info.append(desc,arrow);const tags=document.createElement("div");tags.className="project-tags";tags.innerHTML="<span>ربات تلگرام</span>";a.append(art,info,tags);grid.append(a)});const bots=d.projects||[];$("#projectCount").textContent=bots.length.toLocaleString("fa-IR")+" ربات ثبت‌شده";
 const heroIndex=$("#heroIndex"),heroCount=$("#heroBotCount");
 if(heroCount)heroCount.textContent=bots.length.toLocaleString("fa-IR");
@@ -413,6 +413,12 @@ function renderRoleBar(p){
   label.textContent = p.role === "admin" ? "حساب مدیر — در حال مشاهده نمای کاربری سایت" : ("حساب کاربر: " + (p.guestLabel || "مهمان"));
   bar.append(label);
   const link = document.createElement("a");
+  const footerAdmin = document.getElementById("adminEntryLink");
+  const sideAdmin = document.getElementById("sideAdminLink");
+  if(p.role === "admin"){
+    if(footerAdmin) footerAdmin.textContent = "پنل مدیریت";
+    if(sideAdmin) sideAdmin.textContent = "پنل مدیریت";
+  }
   if(p.role === "admin"){ link.href = "/admin"; link.textContent = "رفتن به پنل مدیریت"; }
   else { link.href = "/user"; link.textContent = "مشاهده حساب کاربر"; }
   bar.append(link);

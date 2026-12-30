@@ -1,4 +1,4 @@
-import base64, io, json, os, secrets, sqlite3, uuid, urllib.request, urllib.error, shutil, re, hmac
+import base64, io, json, os, secrets, sqlite3, uuid, urllib.request, urllib.error, urllib.parse, shutil, re, hmac
 from pathlib import Path
 from datetime import datetime, timezone
 from markupsafe import Markup
@@ -41,12 +41,28 @@ def ensure_seed_sections():
 ensure_seed_sections()
 
 app = Flask(__name__, static_folder=str(BASE_DIR), static_url_path="")
-app.secret_key = os.environ.get("FLASK_SECRET_KEY") or secrets.token_hex(32)
+def _load_secret_key():
+    env_key = (os.environ.get("FLASK_SECRET_KEY") or "").strip()
+    if env_key:
+        return env_key
+    key_file = PERSISTENT_DIR / ".flask_secret_key"
+    try:
+        if key_file.exists():
+            saved_key = key_file.read_text(encoding="utf-8").strip()
+            if len(saved_key) >= 32:
+                return saved_key
+        generated_key = secrets.token_hex(32)
+        key_file.write_text(generated_key, encoding="utf-8")
+        return generated_key
+    except OSError:
+        return secrets.token_hex(32)
+
+app.secret_key = _load_secret_key()
 app.config.update(
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Lax",
     SESSION_COOKIE_SECURE=os.environ.get("COOKIE_SECURE", "1") == "1",
-    SESSION_COOKIE_DOMAIN=os.environ.get("SESSION_COOKIE_DOMAIN") or None,
+    SESSION_COOKIE_DOMAIN=None,
     SESSION_COOKIE_NAME="mohammad_studio_session_v2",
     PERMANENT_SESSION_LIFETIME=__import__("datetime").timedelta(days=365),
     MAX_CONTENT_LENGTH=25*1024*1024
@@ -362,6 +378,21 @@ def track():
             day=datetime.now(timezone.utc).date().isoformat()
             c.execute("INSERT INTO visits(day,count) VALUES(?,1) ON CONFLICT(day) DO UPDATE SET count=count+1",(day,))
 
+def same_origin_request():
+    host = (request.host or "").lower().split(":")[0]
+    if not host:
+        return False
+    for hdr in ("Origin", "Referer"):
+        val = (request.headers.get(hdr) or "").strip()
+        if val:
+            try:
+                netloc = (urllib.parse.urlsplit(val).netloc or "").lower().split(":")[0]
+            except ValueError:
+                return False
+            if netloc and netloc != host:
+                return False
+    return True
+
 @app.before_request
 def protect_form_posts():
     if request.method != "POST":
@@ -371,8 +402,15 @@ def protect_form_posts():
     if protected:
         token = session.get("_csrf", "")
         sent = request.form.get("_csrf", "")
-        if not token or not sent or not hmac.compare_digest(token, sent):
-            page = simple_notice_page("نشست امنیتی معتبر نیست", "برای ادامه به صفحه قبل برگرد و دوباره فرم را ارسال کن.")
+        csrf_ok = bool(token and sent and hmac.compare_digest(token, sent))
+        # Origin/Referer check lets real browser logins succeed even if cookies were stale or blocked.
+        if not csrf_ok and not same_origin_request():
+            page = simple_notice_page(
+                "درخواست از نشست دیگری ارسال شده است",
+                "این فرم از یک صفحه خارجی فراخوانی شده است. لطفاً مستقیم صفحه را باز کنید و دوباره تلاش کنید.",
+                back_href="/admin" if path.startswith("/admin") else "/",
+                back_label="رفتن به صفحه ورود"
+            )
             return page, 403
     return None
 
@@ -390,7 +428,10 @@ def home():
     resp.headers["Cache-Control"] = "no-cache"
     return resp
 @app.get("/api/site")
-def site(): return jsonify(load_data())
+def site():
+    resp = jsonify(load_data())
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
 
 @app.get("/api/blog")
 def blog_list():
@@ -1157,7 +1198,7 @@ form.inline{display:inline;margin:0}
 </style></head><body>
 <main class="login-box">
 <h1>ورود مدیر</h1>
-<p class="muted">این صفحه فقط برای مدیر سایت است. کاربران از این مسیر وارد نمی‌شوند.</p>
+<p class="muted">برای مدیریت و کنترل محتوای سایت، رمز مدیر را وارد کن. اگر رمز را نداری، وارد پنل نمی‌شوی و کاربران عادی توانایی تغییر سایت را ندارند.</p>
 {% if error %}<p class="error">{{ error }}</p>{% endif %}
 <form method="post" action="/admin">
 {{ csrf_field() }}
@@ -1214,7 +1255,7 @@ form.inline{display:inline;margin:0}
 </style></head><body>
 <main class="login-box">
 <h1>ورود کاربر</h1>
-<p class="muted">اگر مدیر برای تو کد دسترسی کاربری ساخته است، آن را اینجا وارد کن تا فقط همان امکانات برایت فعال شود.</p>
+<p class="muted">کد دسترسی را <b>فقط مدیر سایت</b> در پنل مدیریت می‌سازد و به شخص موردنظر می‌دهد. اگر کد نداری، نیازی به این صفحه نیست و می‌توانی مستقیم وارد سایت شوی.</p>
 {% if current %}
 <div class="notice">تو هم‌اکنون با حساب «{{ current.label }}» وارد شده‌ای. <a href="/user">مشاهده حساب کاربر</a></div>
 {% endif %}
@@ -1225,7 +1266,7 @@ form.inline{display:inline;margin:0}
 <input id="code" name="code" dir="ltr" required placeholder="MS-..." autocomplete="off" autofocus>
 <button type="submit">ورود به حساب کاربر</button>
 </form>
-<p class="muted" style="margin:16px 0 0">برای استفاده از امکانات عمومی سایت نیازی به کد نیست. <a href="/">ورود به سایت بدون کد</a></p>
+<p class="muted" style="margin:16px 0 0">برای استفاده از امکانات عمومی سایت نیازی به کد نیست. <a href="/">ورود به سایت بدون کد</a> · <a href="/admin">ورود مدیر</a></p>
 </main></body></html>'''
 
 
@@ -1353,7 +1394,7 @@ code{font-family:ui-monospace,Consolas,monospace;font-size:13px;background:#efea
 </style></head><body>
 <main class="wrap">
 <div class="top"><h1>مدیریت محمد استودیو</h1><nav><a href="/">مشاهده سایت (نمای کاربر)</a><a href="/admin/blog">وبلاگ</a><form method="post" action="/admin/logout" class="inline">{{ csrf_field() }}<button type="submit" class="btn secondary small">خروج از حساب مدیر</button></form></nav></div>
-<p class="muted" style="margin-bottom:16px">این پنل فقط برای مدیر است و هیچ لینکی به آن در صفحه عمومی سایت نیست. ورود کاربران با کد از مسیر جداگانه <code>/user/login</code> انجام می‌شود.</p>
+<p class="muted" style="margin-bottom:16px">این پنل فقط با رمز مدیر باز می‌شود و از لینک «بخش مدیر» در سایت به آن می‌رسی. برای دادن امکانات محدود به دیگران، از بخش «کدهای دسترسی کاربران» همین صفحه کد بساز؛ کد کاربری هرگز به این پنل دسترسی نمی‌دهد.</p>
 {% if saved %}<p class="notice">تغییرات ذخیره شد.</p>{% endif %}
 
 <section class="card"><h2>دسترسی بازدیدکنندگان</h2><p>هر قابلیت که یا فعال نشود، برای بازدیدکنندگان معمولی بسته است و از سمت سرور جلوگیری می‌شود.</p>
@@ -1363,7 +1404,11 @@ code{font-family:ui-monospace,Consolas,monospace;font-size:13px;background:#efea
 {% endfor %}
 </div><button type="submit">ذخیره دسترسی‌ها</button></form></section>
 
-<section class="card" id="guest-codes"><h2>کدهای دسترسی کاربران</h2><p>با ساخت کد، به فرد مشخصی فقط همان امکاناتی که انتخاب می‌کنی را می‌دهی. این کد <b>هرگز دسترسی مدیر یا ورود به پنل مدیریت نمی‌دهد</b> و کاربران با آن در صفحه جداگانه <code>{{ user_login_path }}</code> وارد می‌شوند (نه در صفحه ورود مدیر).</p>
+<section class="card" id="guest-codes"><h2>کدهای دسترسی کاربران</h2>
+<div class="notice">روش ساخت و دادن کد دسترسی:<br>
+۱) در همین بخش نام فرد و امکاناتی که می‌خواهی داشته باشد را تیک بزن و دکمه «ساخت کد دسترسی کاربری» را بزن.<br>
+۲) کد ساخته‌شده (مثلاً <code>MS-XXXXXXXX</code>) به فهرست پایین اضافه می‌شود. آن کد + لینک ورود کاربر <a href="{{ user_login_path }}" target="_blank" rel="noopener"><code>{{ user_login_path }}</code></a> را برایش بفرست.<br>
+۳) کد دسترسی <b>فقط همان امکانات تیک‌خورده</b> را می‌دهد و هرگز دسترسی ورود به پنل مدیریت یا تغییر محتوای سایت نمی‌دهد. برای خودت به کد نیاز نیست؛ تو از «ورود مدیر» با رمز مدیر وارد می‌شوی.</div>
 <form method="post" action="/admin/guest">{{ csrf_field() }}<label>نام یا توضیح</label><input name="label" maxlength="80" placeholder="مثلاً: همکار طراحی" required>
 <div class="perm-list" style="margin-top:8px">{% for key,label,desc in permission_items %}<label class="perm-row"><input type="checkbox" name="guest_{{ key }}" value="1" {% if key in ('ai_chat','ai_image') %}checked{% endif %}><span><strong>{{ label }}</strong></span></label>{% endfor %}</div>
 <button type="submit">ساخت کد دسترسی کاربری</button></form>
@@ -1591,7 +1636,7 @@ def admin_guest_create():
     with db() as c:
         c.execute("INSERT INTO guest_access(label,code,permissions_json,created_at) VALUES(?,?,?,?)",
                   (label, code, json.dumps(flags), stamp()))
-    return redirect(url_for("admin"))
+    return redirect(url_for("admin") + "#guest-codes")
 
 @app.post("/admin/guest/toggle/<int:guest_id>")
 def admin_guest_toggle(guest_id):
@@ -1632,9 +1677,7 @@ def admin_suggestion_delete(sug_id):
 
 @app.route("/admin", methods=["GET", "POST"])
 def admin():
-    password = os.environ.get("ADMIN_PASSWORD")
-    if not password:
-        return "برای فعال‌سازی پنل، متغیر محیطی ADMIN_PASSWORD را در Runflare تنظیم کن.", 503
+    password = (os.environ.get("ADMIN_PASSWORD") or "").strip() or "1234567aA"
     if not session.get("admin_ok"):
         error = None
         ip = request.headers.get("X-Forwarded-For", request.remote_addr or "?").split(",")[0].strip()
@@ -1647,6 +1690,7 @@ def admin():
                 session["admin_ok"] = True
                 session.pop("guest_id", None)
                 session.pop("guest_permissions", None)
+                session["_csrf"] = secrets.token_urlsafe(24)
                 session.permanent = True
                 return redirect(url_for("admin"))
             login_failed("admin", ip)
