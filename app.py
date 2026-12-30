@@ -782,41 +782,54 @@ def ai_generate_image():
         "model": "recraft/recraft-v4.1-flash-v2:free",
         "prompt": prompt
     }
-    req = urllib.request.Request(
-        "https://openrouter.ai/api/v1/images",
-        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-        headers={
-            "Authorization": "Bearer " + api_key,
-            "Content-Type": "application/json",
-            "HTTP-Referer": "https://mohammmad-we0-mohammmad.runflare.cloud",
-            "X-Title": "Mohammad Studio"
-        },
-        method="POST"
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=100) as response:
-            result = json.loads(response.read().decode("utf-8"))
-        items = result.get("data") or []
-        image = items[0] if items else {}
-        encoded = image.get("b64_json")
-        if encoded:
-            media_type = image.get("media_type") or "image/png"
-            return jsonify(image="data:" + media_type + ";base64," + encoded, model=payload["model"])
-        image_url = image.get("url")
-        if image_url and image_url.startswith("https://"):
-            return jsonify(image=image_url, model=payload["model"])
-        return jsonify(error="مدل رایگان تصویر خروجی قابل‌نمایشی برنگرداند."), 502
-    except urllib.error.HTTPError as error:
-        detail = error.read().decode("utf-8", "replace")
-        app.logger.error("OpenRouter free image API HTTP error %s: %s", error.code, detail[:1000])
-        if error.code == 402:
-            return jsonify(error="این مدل رایگان دیگر در دسترس نیست یا ارائه‌دهنده برای آن هزینه می‌خواهد؛ هیچ مدل پولی جایگزین نشد."), 402
-        if error.code == 429:
-            return jsonify(error="محدودیت مدل رایگان تصویر فعال شده است. بعداً دوباره تلاش کن."), 429
+    headers = {
+        "Authorization": "Bearer " + api_key,
+        "Content-Type": "application/json",
+        "HTTP-Referer": "https://mohammmad-zcq-mohammmad.runflare.cloud",
+        "X-Title": "Mohammad Studio"
+    }
+    last_error = None
+    for endpoint in ("https://openrouter.ai/api/v1/images/generations", "https://openrouter.ai/api/v1/images"):
+        req = urllib.request.Request(
+            endpoint,
+            data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+            headers=headers,
+            method="POST"
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=100) as response:
+                result = json.loads(response.read().decode("utf-8"))
+            items = result.get("data") or []
+            image = items[0] if items else {}
+            encoded = image.get("b64_json")
+            if encoded:
+                media_type = image.get("media_type") or "image/png"
+                return jsonify(image="data:" + media_type + ";base64," + encoded, model=payload["model"])
+            image_url = image.get("url")
+            if image_url and str(image_url).startswith("https://"):
+                return jsonify(image=image_url, model=payload["model"])
+            nested = image.get("image_url") if isinstance(image.get("image_url"), dict) else None
+            if nested and str(nested.get("url", "")).startswith(("https://", "data:image/")):
+                return jsonify(image=nested.get("url"), model=payload["model"])
+            return jsonify(error="مدل رایگان تصویر خروجی قابل‌نمایشی برنگرداند."), 502
+        except urllib.error.HTTPError as error:
+            detail = error.read().decode("utf-8", "replace")
+            app.logger.error("OpenRouter free image API HTTP error %s (%s): %s", error.code, endpoint, detail[:1000])
+            last_error = error
+            # Try the alternate endpoint only for path/compatibility errors.
+            if error.code in (404, 405):
+                continue
+            if error.code == 402:
+                return jsonify(error="این مدل رایگان دیگر در دسترس نیست یا ارائه‌دهنده برای آن هزینه می‌خواهد؛ هیچ مدل پولی جایگزین نشد."), 402
+            if error.code == 429:
+                return jsonify(error="محدودیت مدل رایگان تصویر فعال شده است. بعداً دوباره تلاش کن."), 429
+            return jsonify(error="مدل رایگان تصویر فعلاً پاسخ نمی‌دهد؛ هیچ هزینه‌ای برای مدل پولی انجام نشد."), 502
+        except (urllib.error.URLError, TimeoutError, ValueError):
+            app.logger.exception("Free image generation failed (%s)", endpoint)
+            return jsonify(error="ارتباط با مدل رایگان تصویر برقرار نشد."), 504
+    if last_error is not None:
         return jsonify(error="مدل رایگان تصویر فعلاً پاسخ نمی‌دهد؛ هیچ هزینه‌ای برای مدل پولی انجام نشد."), 502
-    except (urllib.error.URLError, TimeoutError, ValueError):
-        app.logger.exception("Free image generation failed")
-        return jsonify(error="ارتباط با مدل رایگان تصویر برقرار نشد."), 504
+    return jsonify(error="ارتباط با مدل رایگان تصویر برقرار نشد."), 504
 
 @app.get("/api/stats")
 def stats():
