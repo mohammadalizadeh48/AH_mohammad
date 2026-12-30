@@ -1,6 +1,7 @@
-import base64, io, json, os, secrets, sqlite3, uuid, urllib.request, urllib.error, shutil, re
+import base64, io, json, os, secrets, sqlite3, uuid, urllib.request, urllib.error, shutil, re, hmac
 from pathlib import Path
 from datetime import datetime, timezone
+from markupsafe import Markup
 from flask import Flask, abort, redirect, render_template_string, request, session, url_for, jsonify, send_from_directory
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -138,6 +139,9 @@ def db():
     cols=[r[1] for r in c.execute("PRAGMA table_info(shares)").fetchall()]
     if 'original_name' not in cols:
         c.execute("ALTER TABLE shares ADD COLUMN original_name TEXT")
+    gcols=[r[1] for r in c.execute("PRAGMA table_info(guest_access)").fetchall()]
+    if 'active' not in gcols:
+        c.execute("ALTER TABLE guest_access ADD COLUMN active INTEGER NOT NULL DEFAULT 1")
     return c
 
 def stamp(): return datetime.now(timezone.utc).isoformat()
@@ -202,34 +206,83 @@ def visitor():
     return session["visitor_id"]
 
 PERMISSION_ITEMS = (
-    ("contact", "ارسال پیام", "فرم ارتباط با محمد"),
+    ("ai_chat", "دستیار هوش مصنوعی (گفتگو)", "گفتگو با مدل رایگان، تاریخچه ذخیره‌شده، پیوست PDF/تصویر و خروجی PDF و Word"),
+    ("ai_image", "ساخت تصویر با هوش مصنوعی", "ساخت تصویر فقط با مدل رایگان (بدون جایگزین پولی)"),
+    ("games", "بازی‌ها", "بازی‌های کوتاه داخل صفحه"),
+    ("contact", "ارسال پیام", "فرم ارتباط با محمد (ارسال پیام به مدیر)"),
     ("suggestions", "پیشنهاد و رأی", "ثبت پیشنهاد و رأی‌دادن به پیشنهادها"),
-    ("share", "ساخت لینک", "تبدیل متن یا فایل به لینک"),
+    ("share", "تبدیل متن یا فایل به لینک", "ساخت لینک اشتراک‌گذاری برای متن یا فایل"),
     ("shortlinks", "کوتاه‌کردن لینک", "ساخت لینک کوتاه"),
-    ("qr_upload", "QR از فایل", "بارگذاری عکس یا ویدیو برای ساخت QR"),
-    ("qr_decode", "خواندن QR", "خواندن محتوای تصویر QR"),
-    ("ai_chat", "دستیار گفتگو", "گفتگو با مدل رایگان و ذخیره تاریخچه"),
-    ("ai_image", "ساخت تصویر", "ساخت تصویر با مدل رایگان"),
-    ("games", "بازی‌ها", "بازی‌های داخل صفحه"),
+    ("qr_upload", "QR از عکس یا ویدیو", "بارگذاری فایل روی سرور و ساخت QR از آن"),
+    ("qr_decode", "خواندن تصویر QR", "خواندن محتوای تصویر QR (نیازمند پکیج تصویر روی سرور)"),
 )
 PERMISSION_KEYS = tuple(key for key, _, _ in PERMISSION_ITEMS)
-DEFAULT_PERMISSIONS = {key: (key == "games") for key in PERMISSION_KEYS}
+PERMISSION_SCHEMA = 2
+DEFAULT_PERMISSIONS = {
+    "ai_chat": True,
+    "ai_image": True,
+    "games": True,
+    "contact": True,
+    "suggestions": True,
+    "share": True,
+    "shortlinks": True,
+    "qr_upload": True,
+    "qr_decode": False,
+}
+PERMISSION_LINKS = {
+    "ai_chat": "/#ai", "ai_image": "/#ai", "games": "/#games",
+    "contact": "/#contact", "suggestions": "/#ideas",
+    "share": "/#tools", "shortlinks": "/#tools",
+    "qr_upload": "/#tools", "qr_decode": "/#tools",
+}
+
+def write_permissions(perms):
+    data = load_data()
+    data["permissions"] = {key: bool(perms.get(key, DEFAULT_PERMISSIONS[key])) for key in PERMISSION_KEYS}
+    data["permissions_version"] = PERMISSION_SCHEMA
+    DATA_FILE.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
 
 def get_permissions():
     out = dict(DEFAULT_PERMISSIONS)
     try:
-        saved = load_data().get("permissions")
-        if isinstance(saved, dict):
+        data = load_data()
+        saved = data.get("permissions")
+        if data.get("permissions_version") == PERMISSION_SCHEMA and isinstance(saved, dict):
             for key in PERMISSION_KEYS:
                 if key in saved:
                     out[key] = bool(saved[key])
+        else:
+            # Migrate legacy permission sets (which disabled AI) once to the restored defaults.
+            try:
+                write_permissions(out)
+            except OSError:
+                pass
     except (OSError, ValueError):
         pass
     return out
 
+def guest_session_info():
+    gid = session.get("guest_id")
+    if not gid:
+        return None
+    with db() as c:
+        row = c.execute(
+            "SELECT id,label,code,permissions_json,active,created_at FROM guest_access WHERE id=? AND active=1",
+            (gid,)
+        ).fetchone()
+    return dict(row) if row else None
+
 def guest_permissions():
-    raw = session.get("guest_permissions")
-    return set(raw) if isinstance(raw, list) else set()
+    info = guest_session_info()
+    if not info:
+        return set()
+    try:
+        flags = json.loads(info["permissions_json"])
+    except (TypeError, ValueError):
+        flags = []
+    if not isinstance(flags, list):
+        flags = []
+    return {k for k in flags if k in PERMISSION_KEYS}
 
 def can(flag):
     if session.get("admin_ok"):
@@ -249,12 +302,57 @@ def require_flag(flag):
         return wrapper
     return deco
 
+def csrf_token():
+    tok = session.get("_csrf")
+    if not tok:
+        tok = secrets.token_urlsafe(24)
+        session["_csrf"] = tok
+    return tok
+
+def csrf_field():
+    return Markup('<input type="hidden" name="_csrf" value="%s">' % csrf_token())
+
+@app.context_processor
+def inject_csrf():
+    return {"csrf_field": csrf_field}
+
+LOGIN_FAILS = {}
+
+def login_throttled(bucket, key, limit=12, window_sec=300):
+    import time
+    now = time.time()
+    attempts = [t for t in LOGIN_FAILS.get((bucket, key), []) if now - t < window_sec]
+    LOGIN_FAILS[(bucket, key)] = attempts
+    return len(attempts) >= limit
+
+def login_failed(bucket, key):
+    import time
+    LOGIN_FAILS.setdefault((bucket, key), []).append(time.time())
+
+def login_succeeded(bucket, key):
+    LOGIN_FAILS.pop((bucket, key), None)
+
+def simple_notice_page(title, text, back_href="/", back_label="بازگشت"):
+    page = """<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>{{ title }} | محمد استودیو</title>
+<style>
+body{margin:0;background:#f7f4ee;color:#1f1b16;font-family:Tahoma,sans-serif;display:grid;place-items:center;min-height:100vh;padding:20px;box-sizing:border-box}
+.card{max-width:460px;background:#fdfbf7;border:1px solid #ddd7ca;border-radius:14px;padding:28px;line-height:1.9}
+h1{font-size:20px;margin:0 0 10px}p{color:#5e554a;font-size:14px;margin:0 0 18px}a{display:inline-block;background:#1f1b16;color:#fdfbf7;text-decoration:none;padding:9px 16px;border-radius:8px;font-size:14px}
+</style></head><body><div class="card"><h1>{{ title }}</h1><p>{{ text }}</p><a href="{{ back_href }}">{{ back_label }}</a></div></body></html>"""
+    return render_template_string(page, title=title, text=text, back_href=back_href, back_label=back_label)
+
 @app.get("/api/permissions")
 def api_permissions():
+    info = None if session.get("admin_ok") else guest_session_info()
+    role = "admin" if session.get("admin_ok") else ("user" if info else "public")
     return jsonify(
+        role=role,
         admin=bool(session.get("admin_ok")),
+        guestLabel=info["label"] if info else "",
         guest=sorted(guest_permissions()),
         features={key: can(key) for key in PERMISSION_KEYS},
+        csrf=csrf_token(),
     )
 
 @app.before_request
@@ -264,8 +362,33 @@ def track():
             day=datetime.now(timezone.utc).date().isoformat()
             c.execute("INSERT INTO visits(day,count) VALUES(?,1) ON CONFLICT(day) DO UPDATE SET count=count+1",(day,))
 
+@app.before_request
+def protect_form_posts():
+    if request.method != "POST":
+        return None
+    path = request.path or ""
+    protected = path == "/admin" or path.startswith("/admin/") or path in ("/user/login", "/user/logout", "/guest-login")
+    if protected:
+        token = session.get("_csrf", "")
+        sent = request.form.get("_csrf", "")
+        if not token or not sent or not hmac.compare_digest(token, sent):
+            page = simple_notice_page("نشست امنیتی معتبر نیست", "برای ادامه به صفحه قبل برگرد و دوباره فرم را ارسال کن.")
+            return page, 403
+    return None
+
+@app.after_request
+def private_no_store(resp):
+    path = request.path or ""
+    if path.startswith("/admin") or path.startswith("/user") or path == "/guest-login":
+        resp.headers["Cache-Control"] = "no-store"
+        resp.headers["X-Robots-Tag"] = "noindex, nofollow"
+    return resp
+
 @app.get("/")
-def home(): return app.send_static_file("index.html")
+def home():
+    resp = app.send_static_file("index.html")
+    resp.headers["Cache-Control"] = "no-cache"
+    return resp
 @app.get("/api/site")
 def site(): return jsonify(load_data())
 
@@ -391,7 +514,7 @@ def ai_models():
     models = [{"id": "openrouter/free", "name": "انتخاب خودکار مدل رایگان"}]
     req = urllib.request.Request(
         "https://openrouter.ai/api/v1/models",
-        headers={"HTTP-Referer": "https://mohammmad-jyr-mohammmad.runflare.cloud", "X-Title": "Mohammad Studio"},
+        headers={"HTTP-Referer": "https://mohammmad-we0-mohammmad.runflare.cloud", "X-Title": "Mohammad Studio"},
         method="GET"
     )
     try:
@@ -521,7 +644,7 @@ def ai_chat():
         headers={
             "Authorization": "Bearer " + api_key,
             "Content-Type": "application/json",
-            "HTTP-Referer": "https://mohammmad-jyr-mohammmad.runflare.cloud",
+            "HTTP-Referer": "https://mohammmad-we0-mohammmad.runflare.cloud",
             "X-Title": "Mohammad Studio"
         },
         method="POST"
@@ -665,7 +788,7 @@ def ai_generate_image():
         headers={
             "Authorization": "Bearer " + api_key,
             "Content-Type": "application/json",
-            "HTTP-Referer": "https://mohammmad-jyr-mohammmad.runflare.cloud",
+            "HTTP-Referer": "https://mohammmad-we0-mohammmad.runflare.cloud",
             "X-Title": "Mohammad Studio"
         },
         method="POST"
@@ -976,7 +1099,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--paper);padding:
 def request_entity_too_large(_error):
     return jsonify(error="حجم فایل بیشتر از حد مجاز ۲۵ مگابایت است."), 413
 
-LOGIN='''<!doctype html><html lang="fa" dir="rtl"><head><title>ورود | محمد استودیو</title><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+LOGIN = r'''<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>ورود مدیر | محمد استودیو</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -987,7 +1110,7 @@ a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
 .wrap{max-width:960px;margin:0 auto;padding:28px 24px 64px}
 .top{display:flex;align-items:baseline;justify-content:space-between;gap:16px;flex-wrap:wrap;padding-bottom:16px;border-bottom:1px solid var(--line);margin-bottom:24px}
 .top h1{font-size:22px;font-weight:600;margin:0}
-.top nav{display:flex;gap:16px;flex-wrap:wrap;font-size:13px}
+.top nav{display:flex;gap:14px;align-items:center;flex-wrap:wrap;font-size:13px}
 h2{font-size:17px;font-weight:600;margin:0 0 4px}
 h3{font-size:15px;font-weight:600;margin:0 0 8px}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:20px 22px;margin:0 0 16px}
@@ -999,9 +1122,9 @@ textarea{min-height:70px;resize:vertical}
 input[type=checkbox]{width:auto;margin:0 8px 0 0;accent-color:var(--accent)}
 button,.btn{display:inline-block;font:inherit;font-size:13px;background:var(--accent);color:#fff;border:1px solid var(--accent);border-radius:8px;padding:8px 15px;cursor:pointer;text-decoration:none;margin:4px 6px 4px 0}
 button:hover,.btn:hover{background:#7d3a24;text-decoration:none}
-.btn.secondary{background:transparent;color:var(--ink);border-color:var(--line)}
-.btn.secondary:hover{background:#efeae0}
-.btn.small{padding:5px 10px;font-size:12px}
+.btn.secondary,button.secondary{background:transparent;color:var(--ink);border-color:var(--line)}
+.btn.secondary:hover,button.secondary:hover{background:#efeae0}
+.btn.small,button.small{padding:5px 10px;font-size:12px}
 .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 16px}
 .perm-list{display:grid;gap:10px;margin:0 0 12px}
 .perm-row{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--paper)}
@@ -1011,19 +1134,167 @@ button:hover,.btn:hover{background:#7d3a24;text-decoration:none}
 .row{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}
 .notice{padding:10px 14px;border:1px solid rgba(54,104,82,.35);background:rgba(54,104,82,.08);color:var(--sage);border-radius:8px;margin:0 0 16px;font-size:13px}
 .error{padding:10px 14px;border:1px solid rgba(159,61,61,.35);background:rgba(159,61,61,.08);color:var(--bad);border-radius:8px;margin:0 0 16px;font-size:13px}
+.badge{display:inline-block;font-size:12px;padding:2px 9px;border-radius:99px;background:rgba(54,104,82,.12);color:var(--sage)}
+.badge.off{background:rgba(159,61,61,.1);color:var(--bad)}
 code{font-family:ui-monospace,Consolas,monospace;font-size:13px;background:#efeae0;padding:2px 6px;border-radius:5px;direction:ltr;display:inline-block}
-.login-box{max-width:420px;margin:9vh auto 0;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:28px}
-.login-box h1{font-size:19px;font-weight:600;margin:0 0 6px}
-.divider{display:flex;align-items:center;gap:12px;color:var(--muted);font-size:12px;margin:20px 0}
-.divider:before,.divider:after{content:"";flex:1;height:1px;background:var(--line)}
+.login-box{max-width:430px;margin:9vh auto 0;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:28px}
+.login-box h1{font-size:20px;font-weight:600;margin:0 0 8px}
+form.inline{display:inline;margin:0}
 @media(max-width:640px){.grid2{grid-template-columns:1fr}.wrap{padding:20px 14px 48px}}
 </style></head><body>
-<main class="login-box"><h1>مدیریت محمد استودیو</h1><p class="muted">ورود به بخش مدیریت سایت</p>
+<main class="login-box">
+<h1>ورود مدیر</h1>
+<p class="muted">این صفحه فقط برای مدیر سایت است. کاربران از این مسیر وارد نمی‌شوند.</p>
 {% if error %}<p class="error">{{ error }}</p>{% endif %}
-<form method="post"><label for="password">رمز مدیر</label><input id="password" name="password" type="password" required autocomplete="current-password"><button type="submit">ورود مدیر</button></form>
-<div class="divider">یا</div>
-<form method="post" action="/guest-login"><label for="code">کد دسترسی مهمان</label><input id="code" name="code" dir="ltr" required placeholder="MS-..." autocomplete="off"><button type="submit" class="secondary">ورود با کد مهمان</button></form>
-<p class="muted" style="margin:18px 0 0"><a href="/">بازگشت به سایت</a></p></main></body></html>'''
+<form method="post" action="/admin">
+{{ csrf_field() }}
+<label for="password">رمز مدیر</label>
+<input id="password" name="password" type="password" required autocomplete="current-password" autofocus>
+<button type="submit">ورود به پنل مدیریت</button>
+</form>
+<p class="muted" style="margin:18px 0 0"><a href="/">بازگشت به سایت اصلی</a></p>
+</main></body></html>'''
+
+USER_LOGIN = r'''<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
+<title>ورود کاربر | محمد استودیو</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--paper:#f7f4ee;--surface:#fffdf8;--ink:#1e2428;--soft:#4b555a;--muted:#737c80;--line:#ddd7ca;--accent:#95462c;--sage:#366852;--warn:#8c621c;--bad:#9f3d3d}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:Vazirmatn,Tahoma,sans-serif;font-size:15px;line-height:1.8}
+a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+.wrap{max-width:960px;margin:0 auto;padding:28px 24px 64px}
+.top{display:flex;align-items:baseline;justify-content:space-between;gap:16px;flex-wrap:wrap;padding-bottom:16px;border-bottom:1px solid var(--line);margin-bottom:24px}
+.top h1{font-size:22px;font-weight:600;margin:0}
+.top nav{display:flex;gap:14px;align-items:center;flex-wrap:wrap;font-size:13px}
+h2{font-size:17px;font-weight:600;margin:0 0 4px}
+h3{font-size:15px;font-weight:600;margin:0 0 8px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:20px 22px;margin:0 0 16px}
+.card>p,.muted{color:var(--muted);font-size:13px;margin:0 0 12px}
+label{display:block;font-size:13px;color:var(--soft);margin:0 0 4px}
+input,textarea,select{width:100%;font:inherit;font-size:14px;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:9px 11px;margin:0 0 12px}
+input:focus,textarea:focus,select:focus{outline:2px solid rgba(149,70,44,.25);outline-offset:1px;border-color:var(--accent)}
+textarea{min-height:70px;resize:vertical}
+input[type=checkbox]{width:auto;margin:0 8px 0 0;accent-color:var(--accent)}
+button,.btn{display:inline-block;font:inherit;font-size:13px;background:var(--accent);color:#fff;border:1px solid var(--accent);border-radius:8px;padding:8px 15px;cursor:pointer;text-decoration:none;margin:4px 6px 4px 0}
+button:hover,.btn:hover{background:#7d3a24;text-decoration:none}
+.btn.secondary,button.secondary{background:transparent;color:var(--ink);border-color:var(--line)}
+.btn.secondary:hover,button.secondary:hover{background:#efeae0}
+.btn.small,button.small{padding:5px 10px;font-size:12px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 16px}
+.perm-list{display:grid;gap:10px;margin:0 0 12px}
+.perm-row{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--paper)}
+.perm-row strong{font-weight:500;font-size:14px;display:block}
+.perm-row small{color:var(--muted);font-size:12px}
+.item{border-top:1px solid var(--line);padding:16px 0 4px}.item:first-of-type{border-top:0}
+.row{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}
+.notice{padding:10px 14px;border:1px solid rgba(54,104,82,.35);background:rgba(54,104,82,.08);color:var(--sage);border-radius:8px;margin:0 0 16px;font-size:13px}
+.error{padding:10px 14px;border:1px solid rgba(159,61,61,.35);background:rgba(159,61,61,.08);color:var(--bad);border-radius:8px;margin:0 0 16px;font-size:13px}
+.badge{display:inline-block;font-size:12px;padding:2px 9px;border-radius:99px;background:rgba(54,104,82,.12);color:var(--sage)}
+.badge.off{background:rgba(159,61,61,.1);color:var(--bad)}
+code{font-family:ui-monospace,Consolas,monospace;font-size:13px;background:#efeae0;padding:2px 6px;border-radius:5px;direction:ltr;display:inline-block}
+.login-box{max-width:430px;margin:9vh auto 0;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:28px}
+.login-box h1{font-size:20px;font-weight:600;margin:0 0 8px}
+form.inline{display:inline;margin:0}
+@media(max-width:640px){.grid2{grid-template-columns:1fr}.wrap{padding:20px 14px 48px}}
+</style></head><body>
+<main class="login-box">
+<h1>ورود کاربر</h1>
+<p class="muted">اگر مدیر برای تو کد دسترسی کاربری ساخته است، آن را اینجا وارد کن تا فقط همان امکانات برایت فعال شود.</p>
+{% if current %}
+<div class="notice">تو هم‌اکنون با حساب «{{ current.label }}» وارد شده‌ای. <a href="/user">مشاهده حساب کاربر</a></div>
+{% endif %}
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+<form method="post">
+{{ csrf_field() }}
+<label for="code">کد دسترسی کاربری</label>
+<input id="code" name="code" dir="ltr" required placeholder="MS-..." autocomplete="off" autofocus>
+<button type="submit">ورود به حساب کاربر</button>
+</form>
+<p class="muted" style="margin:16px 0 0">برای استفاده از امکانات عمومی سایت نیازی به کد نیست. <a href="/">ورود به سایت بدون کد</a></p>
+</main></body></html>'''
+
+
+USER_PANEL = r'''<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
+<title>حساب کاربر | محمد استودیو</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--paper:#f7f4ee;--surface:#fffdf8;--ink:#1e2428;--soft:#4b555a;--muted:#737c80;--line:#ddd7ca;--accent:#95462c;--sage:#366852;--warn:#8c621c;--bad:#9f3d3d}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:Vazirmatn,Tahoma,sans-serif;font-size:15px;line-height:1.8}
+a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+.wrap{max-width:960px;margin:0 auto;padding:28px 24px 64px}
+.top{display:flex;align-items:baseline;justify-content:space-between;gap:16px;flex-wrap:wrap;padding-bottom:16px;border-bottom:1px solid var(--line);margin-bottom:24px}
+.top h1{font-size:22px;font-weight:600;margin:0}
+.top nav{display:flex;gap:14px;align-items:center;flex-wrap:wrap;font-size:13px}
+h2{font-size:17px;font-weight:600;margin:0 0 4px}
+h3{font-size:15px;font-weight:600;margin:0 0 8px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:20px 22px;margin:0 0 16px}
+.card>p,.muted{color:var(--muted);font-size:13px;margin:0 0 12px}
+label{display:block;font-size:13px;color:var(--soft);margin:0 0 4px}
+input,textarea,select{width:100%;font:inherit;font-size:14px;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:9px 11px;margin:0 0 12px}
+input:focus,textarea:focus,select:focus{outline:2px solid rgba(149,70,44,.25);outline-offset:1px;border-color:var(--accent)}
+textarea{min-height:70px;resize:vertical}
+input[type=checkbox]{width:auto;margin:0 8px 0 0;accent-color:var(--accent)}
+button,.btn{display:inline-block;font:inherit;font-size:13px;background:var(--accent);color:#fff;border:1px solid var(--accent);border-radius:8px;padding:8px 15px;cursor:pointer;text-decoration:none;margin:4px 6px 4px 0}
+button:hover,.btn:hover{background:#7d3a24;text-decoration:none}
+.btn.secondary,button.secondary{background:transparent;color:var(--ink);border-color:var(--line)}
+.btn.secondary:hover,button.secondary:hover{background:#efeae0}
+.btn.small,button.small{padding:5px 10px;font-size:12px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 16px}
+.perm-list{display:grid;gap:10px;margin:0 0 12px}
+.perm-row{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--paper)}
+.perm-row strong{font-weight:500;font-size:14px;display:block}
+.perm-row small{color:var(--muted);font-size:12px}
+.item{border-top:1px solid var(--line);padding:16px 0 4px}.item:first-of-type{border-top:0}
+.row{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}
+.notice{padding:10px 14px;border:1px solid rgba(54,104,82,.35);background:rgba(54,104,82,.08);color:var(--sage);border-radius:8px;margin:0 0 16px;font-size:13px}
+.error{padding:10px 14px;border:1px solid rgba(159,61,61,.35);background:rgba(159,61,61,.08);color:var(--bad);border-radius:8px;margin:0 0 16px;font-size:13px}
+.badge{display:inline-block;font-size:12px;padding:2px 9px;border-radius:99px;background:rgba(54,104,82,.12);color:var(--sage)}
+.badge.off{background:rgba(159,61,61,.1);color:var(--bad)}
+code{font-family:ui-monospace,Consolas,monospace;font-size:13px;background:#efeae0;padding:2px 6px;border-radius:5px;direction:ltr;display:inline-block}
+.login-box{max-width:430px;margin:9vh auto 0;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:28px}
+.login-box h1{font-size:20px;font-weight:600;margin:0 0 8px}
+form.inline{display:inline;margin:0}
+@media(max-width:640px){.grid2{grid-template-columns:1fr}.wrap{padding:20px 14px 48px}}
+</style></head><body>
+<main class="wrap">
+<div class="top"><h1>حساب کاربر</h1><nav><a href="/">رفتن به سایت اصلی</a></nav></div>
+{% if info %}
+<section class="card">
+<h2>{{ info.label }}</h2>
+<p>وضعیت حساب: <span class="badge">فعال</span> · نوع دسترسی: <b>کاربر (غیرمدیر)</b></p>
+<p class="muted">این حساب به پنل مدیریت سایت دسترسی ندارد و فقط به امکانات زیر که مدیر برایت فعال کرده است، دسترسی داری:</p>
+{% if perms %}
+<div class="perm-list">
+{% for item in perms %}
+<div class="perm-row"><div style="flex:1"><strong>{{ item.label }}</strong></div><a class="btn secondary small" href="{{ item.url }}">رفتن به بخش</a></div>
+{% endfor %}
+</div>
+{% else %}<p class="muted">هنوز هیچ امکان خاصی برای این کد انتخاب نشده است.</p>{% endif %}
+<div class="row" style="margin-top:16px">
+<form method="post" action="/user/logout" class="inline">{{ csrf_field() }}<button type="submit" class="secondary">خروج از حساب کاربری</button></form>
+<a class="btn secondary" href="/">مشاهده سایت</a>
+</div>
+</section>
+{% elif is_admin %}
+<section class="card">
+<h2>تو با حساب مدیر وارد شده‌ای</h2>
+<p class="muted">برای جلوگیری از قاطی شدن بخش مدیر و کاربر، حساب مدیریت جدا از حساب کاربری است. می‌توانی به پنل مدیریت بروی یا از حساب مدیر خارج شوی.</p>
+<a class="btn" href="/admin">رفتن به پنل مدیریت</a>
+<form method="post" action="/admin/logout" class="inline">{{ csrf_field() }}<button type="submit" class="secondary">خروج از حساب مدیر</button></form>
+</section>
+{% else %}
+<section class="card">
+<h2>وارد حساب کاربری نشده‌ای</h2>
+<p class="muted">برای ورود با کد دسترسی کاربری، به صفحه ورود کاربر برو. اگر کد نداری، می‌توانی مستقیم از امکانات عمومی سایت استفاده کنی.</p>
+<a class="btn" href="/user/login">ورود با کد کاربری</a>
+<a class="btn secondary" href="/">رفتن به سایت</a>
+</section>
+{% endif %}
+</main></body></html>'''
 
 PANEL='''<!doctype html><html lang="fa" dir="rtl"><head><title>مدیریت | محمد استودیو</title><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1068,35 +1339,39 @@ code{font-family:ui-monospace,Consolas,monospace;font-size:13px;background:#efea
 @media(max-width:640px){.grid2{grid-template-columns:1fr}.wrap{padding:20px 14px 48px}}
 </style></head><body>
 <main class="wrap">
-<div class="top"><h1>مدیریت محمد استودیو</h1><nav><a href="/">مشاهده سایت</a><a href="/admin/blog">وبلاگ</a><a href="/admin/logout">خروج</a></nav></div>
+<div class="top"><h1>مدیریت محمد استودیو</h1><nav><a href="/">مشاهده سایت (نمای کاربر)</a><a href="/admin/blog">وبلاگ</a><form method="post" action="/admin/logout" class="inline">{{ csrf_field() }}<button type="submit" class="btn secondary small">خروج از حساب مدیر</button></form></nav></div>
+<p class="muted" style="margin-bottom:16px">این پنل فقط برای مدیر است و هیچ لینکی به آن در صفحه عمومی سایت نیست. ورود کاربران با کد از مسیر جداگانه <code>/user/login</code> انجام می‌شود.</p>
 {% if saved %}<p class="notice">تغییرات ذخیره شد.</p>{% endif %}
 
 <section class="card"><h2>دسترسی بازدیدکنندگان</h2><p>هر قابلیت که یا فعال نشود، برای بازدیدکنندگان معمولی بسته است و از سمت سرور جلوگیری می‌شود.</p>
-<form method="post" action="/admin/permissions"><div class="perm-list">
+<form method="post" action="/admin/permissions">{{ csrf_field() }}<div class="perm-list">
 {% for key,label,desc in permission_items %}
 <label class="perm-row"><input type="checkbox" name="perm_{{ key }}" value="1" {% if permissions.get(key) %}checked{% endif %}><span><strong>{{ label }}</strong><small>{{ desc }}</small></span></label>
 {% endfor %}
 </div><button type="submit">ذخیره دسترسی‌ها</button></form></section>
 
-<section class="card"><h2>کدهای دسترسی مهمان</h2><p>با ساخت کد، می‌توانی به فرد مشخصی تنها همان قابلیت‌هایی که انتخاب می‌کنی را اجازه بدهی، بدون دسترسی به پنل مدیریت.</p>
-<form method="post" action="/admin/guest"><label>نام یا توضیح</label><input name="label" maxlength="80" placeholder="مثلاً: همکار طراحی" required>
-<div class="perm-list" style="margin-top:8px">{% for key,label,desc in permission_items %}<label class="perm-row"><input type="checkbox" name="guest_{{ key }}" value="1"><span><strong>{{ label }}</strong></span></label>{% endfor %}</div>
-<button type="submit">ساخت کد دسترسی</button></form>
-{% if guests %}<h3 style="margin-top:20px">کدهای ساخته‌شده</h3>{% for g in guests %}<div class="item row"><div><b>{{ g.label }}</b><br><code>{{ g.code }}</code><br><small class="muted">{{ g.permission_labels }}</small></div>
-<form method="post" action="/admin/guest/delete/{{ g.id }}" onsubmit="return confirm('این کد حذف شود؟')"><button type="submit" class="btn secondary small">حذف کد</button></form></div>{% endfor %}{% endif %}</section>
+<section class="card" id="guest-codes"><h2>کدهای دسترسی کاربران</h2><p>با ساخت کد، به فرد مشخصی فقط همان امکاناتی که انتخاب می‌کنی را می‌دهی. این کد <b>هرگز دسترسی مدیر یا ورود به پنل مدیریت نمی‌دهد</b> و کاربران با آن در صفحه جداگانه <code>{{ user_login_path }}</code> وارد می‌شوند (نه در صفحه ورود مدیر).</p>
+<form method="post" action="/admin/guest">{{ csrf_field() }}<label>نام یا توضیح</label><input name="label" maxlength="80" placeholder="مثلاً: همکار طراحی" required>
+<div class="perm-list" style="margin-top:8px">{% for key,label,desc in permission_items %}<label class="perm-row"><input type="checkbox" name="guest_{{ key }}" value="1" {% if key in ('ai_chat','ai_image') %}checked{% endif %}><span><strong>{{ label }}</strong></span></label>{% endfor %}</div>
+<button type="submit">ساخت کد دسترسی کاربری</button></form>
+{% if guests %}<h3 style="margin-top:20px">کدهای ساخته‌شده</h3>{% for g in guests %}<div class="item row"><div><b>{{ g.label }}</b> {% if g.active %}<span class="badge">فعال</span>{% else %}<span class="badge off">غیرفعال</span>{% endif %}<br><code>{{ g.code }}</code><br><small class="muted">{{ g.permission_labels }}</small></div>
+<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+<form method="post" action="/admin/guest/toggle/{{ g.id }}" class="inline">{{ csrf_field() }}<button type="submit" class="btn secondary small">{{ 'غیرفعال کردن' if g.active else 'فعال کردن' }}</button></form>
+<form method="post" action="/admin/guest/delete/{{ g.id }}" class="inline" onsubmit="return confirm('این کد حذف شود؟')">{{ csrf_field() }}<button type="submit" class="btn secondary small">حذف کد</button></form>
+</div></div>{% endfor %}{% endif %}</section>
 
 <section class="card"><h2>پیام‌های دریافتی</h2><p>پیام‌های ارسالی از فرم ارتباط با محمد</p>
 {% for m in messages %}<div class="item row"><div><b>{{ m.name }}</b> <span class="muted">{{ m.kind }} · {{ m.created_at[:10] }}</span><p style="margin:4px 0;white-space:pre-wrap">{{ m.message }}</p></div>
-<form method="post" action="/admin/messages/delete/{{ m.id }}" onsubmit="return confirm('این پیام حذف شود؟')"><button type="submit" class="btn secondary small">حذف</button></form></div>
+<form method="post" action="/admin/messages/delete/{{ m.id }}" onsubmit="return confirm('این پیام حذف شود؟')">{{ csrf_field() }}<button type="submit" class="btn secondary small">حذف</button></form></div>
 {% else %}<p class="muted">پیامی ثبت نشده است.</p>{% endfor %}</section>
 
 <section class="card"><h2>پیشنهادها</h2>
 {% for s in suggestions %}<div class="item row"><div><b>{{ s.title }}</b> <span class="muted">{{ s.votes }} رأی · {{ s.created_at[:10] }}</span><p style="margin:4px 0">{{ s.description }}</p></div>
-<form method="post" action="/admin/suggestions/delete/{{ s.id }}" onsubmit="return confirm('این پیشنهاد حذف شود؟')"><button type="submit" class="btn secondary small">حذف</button></form></div>
+<form method="post" action="/admin/suggestions/delete/{{ s.id }}" onsubmit="return confirm('این پیشنهاد حذف شود؟')">{{ csrf_field() }}<button type="submit" class="btn secondary small">حذف</button></form></div>
 {% else %}<p class="muted">پیشنهادی ثبت نشده است.</p>{% endfor %}</section>
 
 <section class="card"><h2>محتوا و وضعیت سرویس‌ها</h2><p>تغییرات این فرم مستقیم روی سایت عمومی اعمال می‌شود.</p>
-<form method="post">
+<form method="post">{{ csrf_field() }}
 <h3>لینک تلگرام</h3><input name="contact" value="{{ data.contact }}" required dir="ltr">
 <h3>ربات‌ها و وضعیت هر ربات</h3>
 {% for p in data.projects %}<div class="item"><div class="grid2"><div><label>نام ربات {{ loop.index }}</label><input name="title_{{ loop.index0 }}" value="{{ p.title }}" required></div><div><label>لینک ربات</label><input name="url_{{ loop.index0 }}" value="{{ p.url }}" required dir="ltr"></div></div>
@@ -1174,10 +1449,10 @@ code{font-family:ui-monospace,Consolas,monospace;font-size:13px;background:#efea
 .divider:before,.divider:after{content:"";flex:1;height:1px;background:var(--line)}
 @media(max-width:640px){.grid2{grid-template-columns:1fr}.wrap{padding:20px 14px 48px}}
 </style></head><body>
-<main class="wrap"><div class="top"><h1>مدیریت وبلاگ</h1><nav><a href="/admin">پنل مدیریت</a><a href="/#blog">مشاهده وبلاگ</a><a href="/admin/logout">خروج</a></nav></div>
+<main class="wrap"><div class="top"><h1>مدیریت وبلاگ</h1><nav><a href="/admin">پنل مدیریت</a><a href="/#blog">مشاهده وبلاگ</a><form method="post" action="/admin/logout" class="inline">{{ csrf_field() }}<button type="submit" class="btn secondary small">خروج</button></form></nav></div>
 <p class="muted">مطالب پیش‌نویس فقط در پنل مدیریت دیده می‌شوند؛ برای نمایش عمومی، وضعیت را روی «منتشرشده» بگذار.</p>
 <section class="card"><h2>{{ "ویرایش مطلب" if post else "نوشتن مطلب جدید" }}</h2>
-<form method="post" action="/admin/blog/save"><input type="hidden" name="id" value="{{ post.id if post else '' }}">
+<form method="post" action="/admin/blog/save">{{ csrf_field() }}<input type="hidden" name="id" value="{{ post.id if post else '' }}">
 <label>عنوان مطلب</label><input name="title" maxlength="160" required value="{{ post.title if post else '' }}">
 <label>دسته‌بندی</label><input name="category" maxlength="60" required value="{{ post.category if post else 'آموزش و فناوری' }}">
 <label>خلاصه مطلب</label><textarea name="excerpt" maxlength="400" required>{{ post.excerpt if post else '' }}</textarea>
@@ -1187,7 +1462,7 @@ code{font-family:ui-monospace,Consolas,monospace;font-size:13px;background:#efea
 <h2 style="margin:24px 0 12px">مطالب ثبت‌شده</h2>
 {% for item in posts %}<section class="card"><div class="row"><b>{{ item.title }}</b><span class="muted">{{ 'منتشرشده' if item.status == 'published' else 'پیش‌نویس' }} · {{ item.category }} · {{ item.updated_at[:10] }}</span></div>
 <div style="margin-top:10px"><a class="btn secondary small" href="/admin/blog?edit={{ item.id }}">ویرایش</a>{% if item.status == 'published' %}<a class="btn secondary small" href="/blog/{{ item.id }}" target="_blank">مشاهده مطلب</a>{% endif %}
-<form method="post" action="/admin/blog/delete/{{ item.id }}" style="display:inline" onsubmit="return confirm('این مطلب حذف شود؟')"><button type="submit" class="btn secondary small">حذف</button></form></div></section>
+<form method="post" action="/admin/blog/delete/{{ item.id }}" style="display:inline" onsubmit="return confirm('این مطلب حذف شود؟')">{{ csrf_field() }}<button type="submit" class="btn secondary small">حذف</button></form></div></section>
 {% else %}<section class="card">هنوز مطلبی ثبت نشده است.</section>{% endfor %}</main></body></html>"""
 
 def admin_required():
@@ -1240,18 +1515,45 @@ def admin_blog_delete(post_id):
         c.execute("DELETE FROM blog_posts WHERE id=?", (post_id,))
     return redirect(url_for("admin_blog"))
 
-@app.post("/guest-login")
+@app.route("/user/login", methods=["GET", "POST"])
+@app.route("/guest-login", methods=["GET", "POST"])
 def guest_login():
-    code = request.form.get("code", "").strip().upper()
-    with db() as c:
-        row = c.execute("SELECT permissions_json FROM guest_access WHERE code=?", (code,)).fetchone()
-    if not row:
-        return render_template_string(LOGIN, error="کد دسترسی معتبر نیست."), 401
-    try:
-        flags = json.loads(row["permissions_json"])
-    except (TypeError, ValueError):
-        flags = []
-    session["guest_permissions"] = [k for k in flags if k in PERMISSION_KEYS]
+    error = None
+    ip = request.headers.get("X-Forwarded-For", request.remote_addr or "?").split(",")[0].strip()
+    if request.method == "POST":
+        if login_throttled("guest", ip):
+            error = "تلاش‌های ناموفق زیاد بود. چند دقیقه دیگر دوباره امتحان کن."
+            return render_template_string(USER_LOGIN, error=error, current=guest_session_info()), 429
+        code = request.form.get("code", "").strip().upper()[:40]
+        with db() as c:
+            row = c.execute("SELECT id,label,permissions_json FROM guest_access WHERE code=? AND active=1", (code,)).fetchone()
+        if row:
+            login_succeeded("guest", ip)
+            session.pop("admin_ok", None)
+            session.pop("guest_permissions", None)
+            session["guest_id"] = row["id"]
+            session.permanent = True
+            return redirect(url_for("user_panel"))
+        login_failed("guest", ip)
+        error = "کد دسترسی معتبر نیست یا توسط مدیر غیرفعال شده است."
+    return render_template_string(USER_LOGIN, error=error, current=guest_session_info()), (401 if error else 200)
+
+@app.get("/user")
+def user_panel():
+    info = guest_session_info()
+    labels = {key: label for key, label, _ in PERMISSION_ITEMS}
+    perms = [
+        {"key": k, "label": labels.get(k, k), "url": PERMISSION_LINKS.get(k, "/")}
+        for k in sorted(guest_permissions())
+    ]
+    return render_template_string(
+        USER_PANEL, info=info, perms=perms, is_admin=bool(session.get("admin_ok"))
+    )
+
+@app.post("/user/logout")
+def user_logout():
+    session.pop("guest_id", None)
+    session.pop("guest_permissions", None)
     return redirect(url_for("home"))
 
 @app.post("/admin/permissions")
@@ -1260,9 +1562,7 @@ def admin_permissions():
     if denied:
         return denied
     perms = {key: request.form.get(f"perm_{key}") == "1" for key in PERMISSION_KEYS}
-    data = load_data()
-    data["permissions"] = perms
-    DATA_FILE.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    write_permissions(perms)
     return redirect(url_for("admin"))
 
 @app.post("/admin/guest")
@@ -1279,6 +1579,15 @@ def admin_guest_create():
         c.execute("INSERT INTO guest_access(label,code,permissions_json,created_at) VALUES(?,?,?,?)",
                   (label, code, json.dumps(flags), stamp()))
     return redirect(url_for("admin"))
+
+@app.post("/admin/guest/toggle/<int:guest_id>")
+def admin_guest_toggle(guest_id):
+    denied = admin_required()
+    if denied:
+        return denied
+    with db() as c:
+        c.execute("UPDATE guest_access SET active = CASE WHEN active=1 THEN 0 ELSE 1 END WHERE id=?", (guest_id,))
+    return redirect(url_for("admin") + "#guest-codes")
 
 @app.post("/admin/guest/delete/<int:guest_id>")
 def admin_guest_delete(guest_id):
@@ -1315,11 +1624,19 @@ def admin():
         return "برای فعال‌سازی پنل، متغیر محیطی ADMIN_PASSWORD را در Runflare تنظیم کن.", 503
     if not session.get("admin_ok"):
         error = None
+        ip = request.headers.get("X-Forwarded-For", request.remote_addr or "?").split(",")[0].strip()
         if request.method == "POST":
-            if secrets.compare_digest(request.form.get("password", ""), password):
+            if login_throttled("admin", ip, limit=10):
+                return render_template_string(LOGIN, error="تلاش‌های ناموفق زیاد بود. چند دقیقه دیگر دوباره امتحان کن."), 429
+            candidate = request.form.get("password", "")
+            if hmac.compare_digest(candidate.encode("utf-8"), password.encode("utf-8")):
+                login_succeeded("admin", ip)
                 session["admin_ok"] = True
+                session.pop("guest_id", None)
                 session.pop("guest_permissions", None)
+                session.permanent = True
                 return redirect(url_for("admin"))
+            login_failed("admin", ip)
             error = "رمز عبور نادرست است."
         return render_template_string(LOGIN, error=error), 401 if error else 200
 
@@ -1396,11 +1713,12 @@ def admin():
             item["permission_labels"] = "، ".join(labels.get(k, k) for k in flags)
             guests.append(item)
     return render_template_string(PANEL, data=data, saved=saved, permission_items=PERMISSION_ITEMS,
-                                  permissions=permissions, messages=messages, suggestions=suggestions, guests=guests)
+                                  permissions=permissions, messages=messages, suggestions=suggestions, guests=guests,
+                                  user_login_path=url_for("guest_login"))
 
-@app.get("/admin/logout")
+@app.route("/admin/logout", methods=["GET", "POST"])
 def logout():
-    session.clear()
+    session.pop("admin_ok", None)
     return redirect(url_for("admin"))
 
 if __name__=="__main__": app.run(host="0.0.0.0",port=int(os.environ.get("PORT","3000")),debug=False)

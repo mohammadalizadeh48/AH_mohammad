@@ -5,7 +5,7 @@
 <title>محمد استودیو</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=studio20261224bootfix2"><link rel="stylesheet" href="studio.css?v=studio20261224bootfix2">
+<link rel="stylesheet" href="style.css?v=studio20261230v35"><link rel="stylesheet" href="studio.css?v=studio20261230v35">
 </head><body class="studio-body">
 <noscript><style>#bootScreen{display:none!important}</style></noscript>
 <div class="boot-screen" id="bootScreen" aria-hidden="true">
@@ -40,7 +40,7 @@
     <a class="side-link" href="#bots"><span class="side-num">۰۳</span><span>ربات‌های تلگرام</span></a>
     <a class="side-link" href="#projects"><span class="side-num">۰۴</span><span>پروژه‌ها</span></a>
     <a class="side-link" href="#tools"><span class="side-num">۰۵</span><span>ابزارها</span></a>
-    <a class="side-link" href="#ai"><span class="side-num">۰۶</span><span>دستیار گفتگو</span></a>
+    <a class="side-link" href="#ai"><span class="side-num">۰۶</span><span>دستیار هوشمند</span></a>
     <a class="side-link" href="#blog"><span class="side-num">۰۷</span><span>وبلاگ</span></a>
     <a class="side-link" href="#downloads"><span class="side-num">۰۸</span><span>دانلودها</span></a>
     <a class="side-link" href="#status"><span class="side-num">۰۹</span><span>وضعیت ربات‌ها</span></a>
@@ -109,12 +109,12 @@
         <label for="qrText">متن یا لینک</label><input id="qrText" placeholder="https://..."><button class="studio-btn primary" id="makeQr">ساخت QR</button>
         <div id="qrOutput" class="qr-output" aria-live="polite"></div>
         <hr><h4>QR از عکس یا ویدیو</h4>
-        <div data-feature="qr_upload" class="locked-controls"><input id="qrMediaFile" type="file" accept="image/*,video/mp4,video/webm,video/quicktime,video/x-m4v"><button class="studio-btn ghost" id="makeMediaQr">بارگذاری و ساخت QR</button><div id="qrMediaOutput" class="qr-output" aria-live="polite"></div></div>
+        <div data-feature="qr_upload" data-hide-when-locked class="locked-controls"><input id="qrMediaFile" type="file" accept="image/*,video/mp4,video/webm,video/quicktime,video/x-m4v"><button class="studio-btn ghost" id="makeMediaQr">بارگذاری و ساخت QR</button><div id="qrMediaOutput" class="qr-output" aria-live="polite"></div></div>
         <hr><h4>خواندن تصویر QR</h4>
-        <div data-feature="qr_decode" class="locked-controls"><input id="qrDecodeFile" type="file" accept="image/*"><button class="studio-btn ghost" id="decodeQr">خواندن تصویر</button><output id="qrDecodeOutput" class="tool-output" aria-live="polite"></output></div>
+        <div data-feature="qr_decode" data-hide-when-locked class="locked-controls"><input id="qrDecodeFile" type="file" accept="image/*"><button class="studio-btn ghost" id="decodeQr">خواندن تصویر</button><output id="qrDecodeOutput" class="tool-output" aria-live="polite"></output></div>
       </div>
     </article>
-    <article class="studio-card tool-card" data-feature="shortlinks">
+    <article class="studio-card tool-card" data-feature="shortlinks" data-hide-when-locked>
       <h3>کوتاه‌کردن لینک</h3><p>لینک بلند را کوتاه کن.</p>
       <div class="locked-controls"><input id="longUrl" type="url" dir="ltr" placeholder="https://example.com"><button class="studio-btn primary" id="shortenUrl">کوتاه کردن</button><output id="shortUrlOutput" class="tool-output"></output></div>
     </article>
@@ -122,7 +122,7 @@
       <h3>تبدیل حروف انگلیسی</h3><p>متن انگلیسی را بزرگ یا کوچک کن.</p>
       <div class="locked-controls"><textarea id="convertInput" placeholder="متن خود را بنویس"></textarea><div class="tool-row"><button class="studio-btn ghost" id="toUpper">حروف بزرگ</button><button class="studio-btn ghost" id="toLower">حروف کوچک</button></div><output id="convertOutput" class="tool-output"></output></div>
     </article>
-    <article class="studio-card tool-card share-tool-card" data-feature="share">
+    <article class="studio-card tool-card share-tool-card" data-feature="share" data-hide-when-locked>
       <h3>تبدیل متن یا فایل به لینک</h3><p>متن، عکس، ویدیو، صدا، PDF یا هر فایل دیگری را به لینک تبدیل کن تا با باز کردن آن، همان محتوا دیده شود.</p>
       <div class="locked-controls">
         <label for="shareTitle">عنوان (اختیاری)</label><input id="shareTitle" maxlength="120" placeholder="مثلاً: عکس پروژه">
@@ -136,29 +136,36 @@
 </section>
 
 <section class="studio-section" id="ai">
-  <div class="section-title"><span class="section-index">۰۶</span><h2><span class="sec-icon si-ai" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 10h8M8 14h5"/><path d="M6 18 3.8 20V7a3 3 0 0 1 3-3h10.4a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H6Z"/></svg></span>دستیار گفتگو</h2></div>
+  <div class="section-title"><div><span class="section-index">۰۶</span><h2><span class="sec-icon si-ai" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 10h8M8 14h5"/><path d="M6 18 3.8 20V7a3 3 0 0 1 3-3h10.4a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H6Z"/></svg></span>دستیار هوشمند</h2></div><span class="section-badge mono">MOHAMMAD AI</span></div>
   <div class="ai-chat-panel" data-feature="ai_chat">
     <div class="locked-controls">
-      <div class="ai-chat-head"><div><h3>گفتگو و نوشتن متن</h3><p>با مدل رایگان OpenRouter؛ تاریخچه گفتگوها در همین مرورگر نگه داشته می‌شود.</p></div><button type="button" class="ai-clear-btn" id="aiNewChat">گفتگوی جدید</button></div>
+      <div class="ai-chat-head">
+        <div class="ai-head-persona"><div class="ai-avatar" aria-hidden="true">✧</div><div><h3>دستیار هوش مصنوعی محمد استودیو</h3><p class="ai-status-line"><span class="ai-status-dot" aria-hidden="true"></span> آماده گفتگو</p></div></div>
+        <button type="button" class="ai-clear-btn" id="aiNewChat">گفتگوی جدید</button>
+      </div>
       <div class="ai-toolbar">
-        <label>مدل<select id="aiModelSelect" aria-label="انتخاب مدل"><option value="openrouter/free">انتخاب خودکار مدل رایگان</option></select></label>
+        <label>مدل هوش مصنوعی<select id="aiModelSelect" aria-label="انتخاب مدل"><option value="openrouter/free">انتخاب خودکار مدل رایگان</option></select></label>
         <label>گفتگوهای ذخیره‌شده<select id="aiConversationSelect" aria-label="گفتگوهای ذخیره‌شده"><option value="">انتخاب گفتگو</option></select></label>
         <div class="ai-management"><button type="button" id="aiRenameChat" class="ai-manage-btn">تغییر نام</button><button type="button" id="aiDeleteChat" class="ai-manage-btn danger">حذف گفتگو</button></div>
       </div>
       <div class="ai-image-tool" data-feature="ai_image">
         <div class="locked-controls">
-        <div><h3>ساخت تصویر</h3><p>فقط مدل رایگان امتحان می‌شود و در صورت پولی بودن، جایگزینی انجام نمی‌گیرد.</p></div>
-        <textarea id="aiImagePrompt" rows="2" maxlength="1800" placeholder="تصویر موردنظرت را توصیف کن"></textarea>
-        <button type="button" id="aiImageButton" class="studio-btn primary">ساخت تصویر</button>
-        <div id="aiImageOutput" class="ai-image-output" aria-live="polite"></div>
+          <div><span class="ai-kicker mono">FREE IMAGE LAB</span><h3>ساخت تصویر با هوش مصنوعی</h3><p>فقط مدل رایگان امتحان می‌شود؛ اگر رایگان نباشد، مدل پولی جایگزین نمی‌شود.</p></div>
+          <textarea id="aiImagePrompt" rows="2" maxlength="1800" placeholder="تصویر موردنظرت را توصیف کن..."></textarea>
+          <button type="button" id="aiImageButton" class="studio-btn primary">ساخت تصویر رایگان</button>
+          <div id="aiImageOutput" class="ai-image-output" aria-live="polite"></div>
         </div>
       </div>
-      <div class="ai-welcome" id="aiWelcome"><h3>پرسش یا متنی که می‌خواهی بنویسی را بفرست</h3><p>برای توضیح کد، بازنویسی متن، ترجمه و ایده‌پردازی می‌توانی از این بخش استفاده کنی.</p>
-        <div class="ai-suggestions"><button type="button" data-ai-prompt="یک برنامه یادگیری پایتون برای مبتدی‌ها طراحی کن.">یادگیری پایتون</button><button type="button" data-ai-prompt="این متن را روان‌تر بازنویسی کن: ">بازنویسی متن</button><button type="button" data-ai-prompt="برای یک وب‌سایت شخصی چند ایده کاربردی پیشنهاد بده.">ایده برای وب‌سایت</button></div>
+      <div class="ai-welcome" id="aiWelcome">
+        <div class="ai-welcome-mark" aria-hidden="true">M✦</div>
+        <h3>سلام! چطور می‌توانم کمکت کنم؟</h3>
+        <p>سؤالت را بنویس؛ می‌توانم در یادگیری، برنامه‌نویسی، نوشتن، ترجمه و ایده‌پردازی همراهت باشم.</p>
+        <div class="ai-suggestions"><button type="button" data-ai-prompt="یک برنامه یادگیری پایتون برای مبتدی‌ها طراحی کن.">یادگیری برنامه‌نویسی</button><button type="button" data-ai-prompt="این متن را حرفه‌ای‌تر و روان‌تر بازنویسی کن: ">بازنویسی متن</button><button type="button" data-ai-prompt="برای یک وب‌سایت شخصی چند ایده کاربردی پیشنهاد بده.">ایده‌پردازی</button></div>
       </div>
-      <div class="ai-messages" id="aiMessages" aria-live="polite" aria-label="گفتگو"></div>
-      <div class="ai-file-row"><input type="file" id="aiFileInput" accept=".pdf,image/png,image/jpeg,image/webp,image/gif" hidden><button type="button" id="aiAttachButton" class="ai-manage-btn">پیوست PDF یا تصویر</button><span id="aiFileStatus" class="ai-file-status"></span></div>
-      <form class="ai-composer" id="aiChatForm"><textarea id="aiInput" rows="1" maxlength="6000" placeholder="پیامت را بنویس" aria-label="پیام شما"></textarea><button type="submit" id="aiSend" class="studio-btn primary">ارسال</button></form>
+      <div class="ai-messages" id="aiMessages" aria-live="polite" aria-label="گفتگوی شما با دستیار"></div>
+      <div class="ai-file-row"><input type="file" id="aiFileInput" accept=".pdf,image/png,image/jpeg,image/webp,image/gif" hidden><button type="button" id="aiAttachButton" class="ai-manage-btn" aria-label="پیوست فایل">پیوست PDF یا تصویر</button><span id="aiFileStatus" class="ai-file-status"></span></div>
+      <form class="ai-composer" id="aiChatForm"><textarea id="aiInput" rows="1" maxlength="6000" placeholder="پیامت را برای دستیار بنویس..." aria-label="پیام شما"></textarea><button type="submit" id="aiSend" class="studio-btn primary">ارسال ↗</button></form>
+      <div class="ai-disclaimer">تاریخچه گفتگوهایت به‌صورت خودکار ذخیره می‌شود و می‌توانی آن را تغییر نام یا حذف کنی. فقط مدل‌های رایگان OpenRouter استفاده می‌شوند؛ با درخواست فایل Word یا دکمه «ذخیره پاسخ به PDF» هم می‌توانی پاسخ‌ها را ذخیره کنی.</div>
       <div id="aiChatNotice" class="ai-chat-notice" role="status" aria-live="polite"></div>
     </div>
   </div>
@@ -216,7 +223,7 @@
 
 <section class="studio-section" id="updates">
   <div class="section-title"><span class="section-index">۱۵</span><h2><span class="sec-icon si-updates" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 7v5l3 2"/><circle cx="12" cy="12" r="8"/></svg></span>تغییرات اخیر</h2></div>
-  <div class="timeline"><div><b>۲۲ دسامبر ۲۰۲۶</b><p>بخش مدیریت و مجوزها جدا شد، وضعیت ربات‌ها بازنگری شد و چهره سایت یکدست‌تر شد.</p></div><div><b>۲۱ دسامبر ۲۰۲۶</b><p>ابزار تبدیل متن و فایل به لینک، بازی‌های تاس و شیر یا خط، و مطالب تازه وبلاگ اضافه شد.</p></div><div><b>نوامبر ۲۰۲۶</b><p>معرفی ربات‌های بازی، قیمت دلار، ساعت، فال حافظ و تخمین سن در کنار ابزارهای آنلاین.</p></div></div>
+  <div class="timeline"><div><b>۳۰ دسامبر ۲۰۲۶</b><p>دستیار هوش مصنوعی با همه امکانات قبلی‌اش بازگشت و بخش مدیریت کاملاً از بخش کاربران جدا شد.</p></div><div><b>۲۲ دسامبر ۲۰۲۶</b><p>بخش مدیریت و مجوزها جدا شد، وضعیت ربات‌ها بازنگری شد و چهره سایت یکدست‌تر شد.</p></div><div><b>۲۱ دسامبر ۲۰۲۶</b><p>ابزار تبدیل متن و فایل به لینک، بازی‌های تاس و شیر یا خط، و مطالب تازه وبلاگ اضافه شد.</p></div><div><b>نوامبر ۲۰۲۶</b><p>معرفی ربات‌های بازی، قیمت دلار، ساعت، فال حافظ و تخمین سن در کنار ابزارهای آنلاین.</p></div></div>
 </section>
 
 <section class="studio-section" id="faq">
@@ -235,6 +242,6 @@
   </div>
 </section>
 
-<footer class="studio-footer"><span>محمد استودیو · نگهداری و توسعه توسط محمد</span><a href="https://t.me/mohammad52766" target="_blank" rel="noopener">تلگرام</a><a href="/admin" class="footer-admin">مدیریت</a></footer>
+<footer class="studio-footer"><span>محمد استودیو · نگهداری و توسعه توسط محمد</span><a href="https://t.me/mohammad52766" target="_blank" rel="noopener">تلگرام</a></footer>
 </main></div></div>
-<script src="script.js?v=studio20261224bootfix2"></script></body></html>
+<script src="script.js?v=studio20261230v35"></script></body></html>

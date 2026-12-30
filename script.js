@@ -254,8 +254,8 @@ async function sendAiMessage(text) {
   ensureAiConversation(visiblePrompt);
   aiWelcome.hidden = true;
   aiNotice.textContent = "";
-  aiMessages.push({role:"user",content:visiblePrompt + (attachmentFile ? "\\n[فایل پیوست: " + attachmentFile.name + "]" : "")});
-  addAiMessage("user",visiblePrompt + (attachmentFile ? "\\n📎 " + attachmentFile.name : ""));
+  aiMessages.push({role:"user",content:visiblePrompt + (attachmentFile ? "\n[فایل پیوست: " + attachmentFile.name + "]" : "")});
+  addAiMessage("user",visiblePrompt + (attachmentFile ? "\n📎 " + attachmentFile.name : ""));
   persistActiveAiConversation();
   aiInput.value = "";
   aiBusy = true;
@@ -264,7 +264,7 @@ async function sendAiMessage(text) {
   const pending = addAiMessage("assistant","در حال بررسی…");
   try {
     const attachment = attachmentFile ? {name:attachmentFile.name,type:attachmentFile.type,data:await fileAsDataUrl(attachmentFile)} : null;
-    const data = await api("/api/ai/chat",{method:"POST",body:JSON.stringify({messages:aiMessages.slice(-20).map(m=>({role:m.role,content:m.content.replace(/\\n\\[فایل پیوست:.*?\\]$/,"")})),model:aiSelectedModel,attachment})});
+    const data = await api("/api/ai/chat",{method:"POST",body:JSON.stringify({messages:aiMessages.slice(-20).map(m=>({role:m.role,content:m.content.replace(/\n\[فایل پیوست:.*?\]$/,"")})),model:aiSelectedModel,attachment})});
     aiSelectedAttachment = null;
     if (aiFileInput) aiFileInput.value = "";
     if (aiFileStatus) aiFileStatus.textContent = "";
@@ -314,9 +314,9 @@ $$("[data-ai-prompt]").forEach(button=>button.addEventListener("click",()=>{aiIn
 $("#aiNewChat")?.addEventListener("click",()=>{if(aiBusy)return;activeConversationId=null;aiMessages.length=0;aiMessagesBox.replaceChildren();aiWelcome.hidden=false;aiConversationSelect.value="";aiNotice.textContent="گفتگوی جدید شروع شد.";aiInput.value="";aiInput.focus();});
 $("#aiRenameChat")?.addEventListener("click",()=>{const conversation=activeAiConversation();if(!conversation){message(aiNotice,"ابتدا یک گفتگوی ذخیره‌شده را انتخاب کن.",false);return;}const title=window.prompt("نام جدید گفتگو را وارد کن:",conversation.title||"گفتگوی جدید");if(title&&title.trim()){conversation.title=title.trim().slice(0,60);conversation.updatedAt=new Date().toISOString();saveAiHistory(conversation);renderAiConversationList();}});
 $("#aiDeleteChat")?.addEventListener("click",async()=>{const conversation=activeAiConversation();if(!conversation){message(aiNotice,"ابتدا گفتگویی را برای حذف انتخاب کن.",false);return;}if(!window.confirm("این گفتگو و تاریخچه آن حذف شود؟"))return;try{await api("/api/ai/conversations/"+encodeURIComponent(conversation.id),{method:"DELETE"});aiConversations=aiConversations.filter(item=>item.id!==activeConversationId);activeConversationId=null;aiMessages.length=0;aiMessagesBox.replaceChildren();aiWelcome.hidden=false;aiNotice.textContent="گفتگو حذف شد.";renderAiConversationList();}catch(error){message(aiNotice,error.message,false);}});
-async function initAi() {
+async function initAi(permData) {
   try {
-    const p = await api("/api/permissions");
+    const p = permData || await api("/api/permissions");
     if (!p.features || !p.features.ai_chat) return;
   } catch (_) { return; }
   loadAiModels();
@@ -396,30 +396,74 @@ const challenges=["۱۰ ثانیه بدون نگاه کردن به صفحه صب
 $("#randomChallenge")?.addEventListener("click",()=>{$("#challengeResult").textContent=challenges[Math.floor(Math.random()*challenges.length)];});
 
 
+let permissionsPromise = null;
+function getPermissions(){
+  if(!permissionsPromise) permissionsPromise = api("/api/permissions").catch(()=>null);
+  return permissionsPromise;
+}
+
+function renderRoleBar(p){
+  $$(".role-bar").forEach(n=>n.remove());
+  if(!p || (p.role !== "admin" && p.role !== "user")) return;
+  const bar = document.createElement("div");
+  bar.className = "role-bar " + (p.role === "admin" ? "role-admin" : "role-user");
+  bar.setAttribute("role", "region");
+  bar.setAttribute("aria-label", p.role === "admin" ? "وضعیت حساب مدیر" : "وضعیت حساب کاربر");
+  const label = document.createElement("strong");
+  label.textContent = p.role === "admin" ? "حساب مدیر — در حال مشاهده نمای کاربری سایت" : ("حساب کاربر: " + (p.guestLabel || "مهمان"));
+  bar.append(label);
+  const link = document.createElement("a");
+  if(p.role === "admin"){ link.href = "/admin"; link.textContent = "رفتن به پنل مدیریت"; }
+  else { link.href = "/user"; link.textContent = "مشاهده حساب کاربر"; }
+  bar.append(link);
+  const form = document.createElement("form");
+  form.method = "post";
+  form.action = p.role === "admin" ? "/admin/logout" : "/user/logout";
+  if(p.csrf){
+    const input = document.createElement("input");
+    input.type = "hidden"; input.name = "_csrf"; input.value = p.csrf;
+    form.append(input);
+  }
+  const btn = document.createElement("button");
+  btn.type = "submit";
+  btn.textContent = "خروج از حساب";
+  form.append(btn);
+  bar.append(form);
+  document.body.append(bar);
+}
+
 async function applyPermissions(){
-  let p=null;
-  try{p=await api("/api/permissions");}catch(e){return}
-  const features=(p&&p.features)||{};
+  const p = await getPermissions();
+  const features = (p && p.features) || {};
+  renderRoleBar(p);
   $$("[data-feature]").forEach(el=>{
-    const key=el.dataset.feature;
-    const allowed=!!features[key];
-    el.classList.toggle("is-locked",!allowed);
+    const key = el.dataset.feature;
+    const allowed = features[key] !== false;
+    el.classList.toggle("is-locked", !allowed);
+    if(el.hasAttribute("data-hide-when-locked")){
+      el.hidden = !allowed;
+      el.querySelectorAll(":scope > .feature-lock").forEach(n=>n.remove());
+      return;
+    }
     if(!allowed){
-      let lock=el.querySelector(":scope > .feature-lock");
+      el.hidden = false;
+      let lock = el.querySelector(":scope > .feature-lock");
       if(!lock){
-        lock=document.createElement("div");
-        lock.className="feature-lock";
-        lock.textContent="این بخش در حال حاضر برای بازدیدکنندگان فعال نیست.";
+        lock = document.createElement("div");
+        lock.className = "feature-lock";
+        lock.textContent = key === "ai_chat"
+          ? "دستیار هوش مصنوعی فعلاً توسط مدیریت غیرفعال شده است."
+          : "این امکان فعلاً توسط مدیریت غیرفعال شده است.";
         el.append(lock);
       }
     }else{
+      el.hidden = false;
       el.querySelectorAll(":scope > .feature-lock").forEach(n=>n.remove());
     }
   });
-  if(!features.suggestions){const box=$("#ideasList"); if(box) box.replaceChildren();}
+  return p;
 }
 
-loadSite();loadPortfolio();loadBlog();loadDownloads();loadAwards();loadStats();loadStatus();applyPermissions().then(()=>{const contact=$("#contactForm"); if(!contact?.closest("[data-feature]")?.classList.contains("is-locked")){} });
-initAi();
-api("/api/permissions").then(p=>{ if(p.features?.suggestions) loadIdeas(); else { const box=$("#ideasList"); if(box){box.replaceChildren(); const d=document.createElement("div"); d.className="glass-panel"; d.textContent="نمایش پیشنهادها برای بازدیدکنندگان فعال نیست."; box.append(d);} } }).catch(()=>loadIdeas());
+loadSite();loadPortfolio();loadBlog();loadDownloads();loadAwards();loadStats();loadStatus();loadIdeas();
+applyPermissions().then(p=>{ initAi(p); });
 });
