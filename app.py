@@ -67,6 +67,24 @@ app.config.update(
     PERMANENT_SESSION_LIFETIME=__import__("datetime").timedelta(days=365),
     MAX_CONTENT_LENGTH=25*1024*1024
 )
+from werkzeug.middleware.proxy_fix import ProxyFix
+app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
+
+@app.before_request
+def force_https_public():
+    # Public Runflare hostnames must always be HTTPS so Secure session cookies are stored.
+    if request.method not in ("GET", "HEAD", "POST"):
+        return None
+    proto = (request.headers.get("X-Forwarded-Proto") or request.scheme or "").split(",")[0].strip().lower()
+    host = request.host or ""
+    bare_host = host.split(":")[0].lower()
+    if proto == "http" and "." in bare_host and not bare_host.startswith("127.") and bare_host != "localhost":
+        target = "https://" + host + request.full_path
+        if target.endswith("?"):
+            target = target[:-1]
+        return redirect(target, code=302)
+    return None
+
 UPLOAD_DIR = Path(os.environ.get("MEDIA_UPLOAD_DIR", str(PERSISTENT_DIR / "uploads"))).resolve()
 LEGACY_UPLOAD_DIR = BASE_DIR / "uploads"
 if not UPLOAD_DIR.exists() and LEGACY_UPLOAD_DIR.exists() and UPLOAD_DIR != LEGACY_UPLOAD_DIR:
@@ -333,6 +351,22 @@ def inject_csrf():
     return {"csrf_field": csrf_field}
 
 LOGIN_FAILS = {}
+LOGIN_TICKETS = {}
+
+def normalize_digits(text):
+    trans = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
+    return (text or "").translate(trans).strip()
+
+def make_login_ticket():
+    import time
+    now = time.time()
+    for k in list(LOGIN_TICKETS.keys()):
+        exp, _ = LOGIN_TICKETS[k]
+        if exp < now:
+            LOGIN_TICKETS.pop(k, None)
+    ticket = secrets.token_urlsafe(32)
+    LOGIN_TICKETS[ticket] = (now + 120, session.get("visitor_id"))
+    return ticket
 
 def login_throttled(bucket, key, limit=12, window_sec=300):
     import time
@@ -1203,10 +1237,33 @@ form.inline{display:inline;margin:0}
 <form method="post" action="/admin">
 {{ csrf_field() }}
 <label for="password">رمز مدیر</label>
-<input id="password" name="password" type="password" required autocomplete="current-password" autofocus>
-<button type="submit">ورود به پنل مدیریت</button>
+<input id="password" name="password" type="password" required autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false" dir="ltr" style="direction:ltr;text-align:left;font-family:ui-monospace,Consolas,monospace;font-size:17px;letter-spacing:1px" autofocus>
+<label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;margin:0 0 14px"><input type="checkbox" id="showPw" style="width:auto;margin:0"> نمایش رمز برای اطمینان</label>
+<button type="submit" id="loginBtn" style="width:100%;padding:11px 16px;font-size:15px">ورود به پنل مدیریت</button>
 </form>
+<p class="muted" style="font-size:12px;margin:12px 0 0">نکته: کیبورد را روی «انگلیسی» بگذارید. رمز به بزرگی و کوچکی حساس است (<code>A</code> آخر بزرگ و <code>a</code> وسط کوچک است). برای دیدن کاراکترهای تایپ‌شده، «نمایش رمز» را تیک بزنید.</p>
+<div id="cookieWarn" style="display:none" class="error">مرورگر شما کوکی (Cookie) را مسدود کرده است و به همین دلیل ورود ذخیره نمی‌شود. لطفاً از مرورگر اصلی کروم/فایرفاکس/سافاری و حالت عادی (غیر ناشناس) وارد شوید یا کوکی سایت را فعال کنید.</div>
 <p class="muted" style="margin:18px 0 0"><a href="/">بازگشت به سایت اصلی</a></p>
+<script>
+(function(){
+  var pw = document.getElementById("password");
+  var cb = document.getElementById("showPw");
+  if (cb && pw) cb.addEventListener("change", function(){ pw.type = cb.checked ? "text" : "password"; });
+  var form = document.querySelector("form");
+  if (form && pw) form.addEventListener("submit", function(){
+    var map = {"۰":"0","۱":"1","۲":"2","۳":"3","۴":"4","۵":"5","۶":"6","۷":"7","۸":"8","۹":"9","٠":"0","١":"1","٢":"2","٣":"3","٤":"4","٥":"5","٦":"6","٧":"7","٨":"8","٩":"9"};
+    pw.value = pw.value.replace(/[۰-۹٠-٩]/g, function(ch){ return map[ch] || ch; }).trim();
+    var btn = document.getElementById("loginBtn");
+    if (btn) { btn.textContent = "در حال ورود..."; btn.disabled = true; }
+  });
+  try {
+    document.cookie = "ms_cookie_test=1; Path=/; SameSite=Lax";
+    if (document.cookie.indexOf("ms_cookie_test=1") === -1) {
+      document.getElementById("cookieWarn").style.display = "block";
+    }
+  } catch(e) {}
+})();
+</script>
 </main></body></html>'''
 
 USER_LOGIN = r'''<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
@@ -1582,7 +1639,7 @@ def guest_login():
         if login_throttled("guest", ip):
             error = "تلاش‌های ناموفق زیاد بود. چند دقیقه دیگر دوباره امتحان کن."
             return render_template_string(USER_LOGIN, error=error, current=guest_session_info()), 429
-        code = request.form.get("code", "").strip().upper()[:40]
+        code = normalize_digits(request.form.get("code", "")).upper()[:40]
         with db() as c:
             row = c.execute("SELECT id,label,permissions_json FROM guest_access WHERE code=? AND active=1", (code,)).fetchone()
         if row:
@@ -1678,24 +1735,40 @@ def admin_suggestion_delete(sug_id):
 @app.route("/admin", methods=["GET", "POST"])
 def admin():
     password = (os.environ.get("ADMIN_PASSWORD") or "").strip() or "1234567aA"
-    if not session.get("admin_ok"):
-        error = None
-        ip = request.headers.get("X-Forwarded-For", request.remote_addr or "?").split(",")[0].strip()
-        if request.method == "POST":
-            if login_throttled("admin", ip, limit=10):
-                return render_template_string(LOGIN, error="تلاش‌های ناموفق زیاد بود. چند دقیقه دیگر دوباره امتحان کن."), 429
-            candidate = request.form.get("password", "")
-            if hmac.compare_digest(candidate.encode("utf-8"), password.encode("utf-8")):
-                login_succeeded("admin", ip)
+    if request.method == "GET":
+        ticket = request.args.get("login_ticket", "")
+        if ticket:
+            import time
+            entry = LOGIN_TICKETS.pop(ticket, None)
+            if entry and entry[0] >= time.time():
                 session["admin_ok"] = True
                 session.pop("guest_id", None)
                 session.pop("guest_permissions", None)
                 session["_csrf"] = secrets.token_urlsafe(24)
                 session.permanent = True
-                return redirect(url_for("admin"))
+            return redirect(url_for("admin") + "?just_logged_in=1")
+    if not session.get("admin_ok"):
+        error = None
+        ip = request.headers.get("X-Forwarded-For", request.remote_addr or "?").split(",")[0].strip()
+        if request.method == "POST":
+            if login_throttled("admin", ip, limit=15):
+                return render_template_string(LOGIN, error="تلاش‌های ناموفق زیاد بود. چند دقیقه دیگر دوباره امتحان کن."), 429
+            candidate = normalize_digits(request.form.get("password", ""))
+            if hmac.compare_digest(candidate.encode("utf-8"), password.encode("utf-8")):
+                login_succeeded("admin", ip)
+                ticket = make_login_ticket()
+                # Also set session directly; ticket ensures session on GET even if browser drops POST cookies.
+                session["admin_ok"] = True
+                session.pop("guest_id", None)
+                session.pop("guest_permissions", None)
+                session["_csrf"] = secrets.token_urlsafe(24)
+                session.permanent = True
+                return redirect(url_for("admin") + "?login_ticket=" + ticket)
             login_failed("admin", ip)
-            error = "رمز عبور نادرست است."
-        return render_template_string(LOGIN, error=error), 401 if error else 200
+            error = "رمز مدیر اشتباه است. کیبورد را روی انگلیسی بگذارید و برای اطمینان «نمایش رمز» را تیک بزنید (حروف A و a حساس به بزرگی/کوچکی هستند)."
+        if request.args.get("just_logged_in"):
+            error = "رمز صحیح بود، اما مرورگر نشست ورود را ذخیره نکرد. لطفاً آدرس را با https:// باز کنید و اگر در مرورگر داخلی تلگرام/اینستاگرام هستید، در مرورگر اصلی (کروم/سافاری) باز کنید."
+        return render_template_string(LOGIN, error=error), 401 if (error and request.method == "POST") else 200
 
     data, saved = load_data(), False
     permissions = get_permissions()
