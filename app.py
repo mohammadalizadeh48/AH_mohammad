@@ -63,12 +63,43 @@ app.config.update(
     SESSION_COOKIE_SAMESITE="Lax",
     SESSION_COOKIE_SECURE=os.environ.get("COOKIE_SECURE", "1") == "1",
     SESSION_COOKIE_DOMAIN=None,
-    SESSION_COOKIE_NAME="mohammad_studio_session_v2",
+    SESSION_COOKIE_NAME="mohammad_studio_session_v3",
     PERMANENT_SESSION_LIFETIME=__import__("datetime").timedelta(days=365),
     MAX_CONTENT_LENGTH=25*1024*1024
 )
 from werkzeug.middleware.proxy_fix import ProxyFix
+from flask.sessions import SecureCookieSessionInterface
+
 app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
+
+LEGACY_SESSION_COOKIE = "mohammad_studio_session_v2"
+
+class ResilientSessionInterface(SecureCookieSessionInterface):
+    """Never let a stale/corrupted duplicate cookie shadow a valid signed session cookie."""
+    def open_session(self, app, request):
+        name = self.get_cookie_name(app)
+        values = []
+        if hasattr(request.cookies, "getlist"):
+            values = list(request.cookies.getlist(name) or [])
+        if not values:
+            single = request.cookies.get(name)
+            if single:
+                values = [single]
+        if not values:
+            return self.session_class()
+        serializer = self.get_signing_serializer(app)
+        if serializer is None:
+            return self.session_class()
+        for val in values:
+            try:
+                data = serializer.loads(val)
+            except Exception:
+                continue
+            if isinstance(data, dict):
+                return self.session_class(data)
+        return self.session_class()
+
+app.session_interface = ResilientSessionInterface()
 
 @app.before_request
 def force_https_public():
@@ -232,8 +263,7 @@ def ensure_blog_seed():
 
 ensure_blog_seed()
 def visitor():
-    # The shared Runflare parent-domain cookie keeps the same visitor identity
-    # when the temporary app subdomain is regenerated.
+    # Visitor identity lives in the host-only session cookie (never shared across *.runflare.cloud).
     session.permanent = True
     if not session.get("visitor_id"):
         session["visitor_id"] = secrets.token_urlsafe(32)
@@ -404,6 +434,36 @@ def api_permissions():
         features={key: can(key) for key in PERMISSION_KEYS},
         csrf=csrf_token(),
     )
+
+@app.before_request
+def migrate_legacy_visitor_cookie():
+    # Keep visitor_id (AI conversations) for returning visitors, verified by signature only.
+    # Never migrate admin_ok or guest privileges from legacy cookies.
+    vals = list(request.cookies.getlist(LEGACY_SESSION_COOKIE) or []) if hasattr(request.cookies, "getlist") else []
+    if not vals and request.cookies.get(LEGACY_SESSION_COOKIE):
+        vals = [request.cookies.get(LEGACY_SESSION_COOKIE)]
+    if vals and not session.get("visitor_id"):
+        ser = app.session_interface.get_signing_serializer(app)
+        if ser is not None:
+            for val in vals:
+                try:
+                    data = ser.loads(val)
+                except Exception:
+                    continue
+                vid = data.get("visitor_id") if isinstance(data, dict) else None
+                if isinstance(vid, str) and 8 <= len(vid) <= 128 and all(c.isalnum() or c in "-_" for c in vid):
+                    session["visitor_id"] = vid
+                    break
+    session.permanent = True
+    return None
+
+@app.after_request
+def clear_legacy_session_cookie(resp):
+    # Remove the poisoned parent-domain/host-only cookie with the old name once and for all.
+    if request.cookies.get(LEGACY_SESSION_COOKIE):
+        resp.delete_cookie(LEGACY_SESSION_COOKIE, path="/")
+        resp.delete_cookie(LEGACY_SESSION_COOKIE, path="/", domain=".runflare.cloud")
+    return resp
 
 @app.before_request
 def track():
